@@ -38,7 +38,7 @@ function requestWithExplicitUrlLocale(
 // Short links for Instagram replies and the bio. Each has a Kurdish and a Latin
 // spelling (Kurdish letters can turn into long %-codes when copied). 302, so a
 // link can be pointed somewhere else later without browsers holding the old one.
-const SELL_GUIDE = 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MjgwNTU0NDIxMjkyNjkx'
+const SELL_GUIDE = 'https://www.instagram.com/s/aGlnaGxpZ2h0OjE3OTExNzk5NzIxMzI4NTE3'
 const SHORT_LINKS: Record<string, string> = {
   '/فرۆشتن': SELL_GUIDE,
   '/sell': SELL_GUIDE,
