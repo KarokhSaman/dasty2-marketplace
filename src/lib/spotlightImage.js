@@ -1,5 +1,6 @@
 // "Spotlight" story: a pattern-break story, made from Admin → Stories with
-// the Spotlight button. A deep brand wine background with the baby drawings
+// the Spotlight button. A deep gradient background (wine, teal or navy, in
+// turn, like the How to buy / sell / we work highlights) with the baby drawings
 // faint in white, a question for parents that fits the product's category
 // (its second line on a red highlight), the seller's real photo in a large
 // card, and an empty white bar for the Instagram link sticker. No name or
@@ -52,12 +53,20 @@ function fit(ctx, font, text, px, max, min = 34) {
   return f;
 }
 
-function drawSpotlight(ctx, { img, storyCrop, code, q1, q2, find, family, pageFamily, drawings = [] }) {
+// Background gradients, taken from the How to buy / How to sell / How we work
+// highlight stories, so several Spotlights in a row each get the next one.
+export const SPOTLIGHT_COLOURS = [
+  ["#7d1232", "#4a0a1f"], // wine (How to buy)
+  ["#0f6e5f", "#063b35"], // teal (How to sell)
+  ["#1f3b6e", "#0b1834"], // navy (How we work)
+];
+
+function drawSpotlight(ctx, { img, storyCrop, code, q1, q2, find, family, pageFamily, drawings = [], colours = SPOTLIGHT_COLOURS[0] }) {
   const font = (px) => `900 ${px}px ${family}`;
 
-  // deep brand wine, with the baby drawings faint in white
+  // the deep gradient, with the baby drawings faint in white
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, "#7d1232"); g.addColorStop(1, "#4a0a1f");
+  g.addColorStop(0, colours[0]); g.addColorStop(1, colours[1]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   if (drawings.length) {
     const size = 86, step = 150;
@@ -72,7 +81,7 @@ function drawSpotlight(ctx, { img, storyCrop, code, q1, q2, find, family, pageFa
     let n = 0;
     for (let row = 0, y = -30; y < H; row++, y += step * 0.86) {
       for (let x = row % 2 ? -10 : -85; x < W; x += step, n++) {
-        ctx.save(); ctx.globalAlpha = 0.12;
+        ctx.save(); ctx.globalAlpha = 0.09;
         ctx.translate(x + size / 2, y + size / 2); ctx.rotate((((n * 37) % 11) - 5) * 0.06);
         ctx.drawImage(inks[(n * 5 + row) % inks.length], -size / 2, -size / 2);
         ctx.restore();
@@ -170,7 +179,7 @@ function drawSpotlight(ctx, { img, storyCrop, code, q1, q2, find, family, pageFa
  * @param {string} [p.code]    product code, e.g. "#26-0009"
  * @param {string} [p.locale]  language of the writing (default Kurdish)
  */
-export async function buildSpotlightImage({ category, photo, storyCrop, code, locale = "ckb" }) {
+export async function buildSpotlightImage({ category, photo, storyCrop, code, locale = "ckb", colour = 0 }) {
   const q = QUESTION[category] ?? QUESTION.Other;
   const L = { locale };
   const q1 = m[`spotlight${q}1`]({}, L), q2 = m[`spotlight${q}2`]({}, L), find = m.spotlightFindHere({}, L);
@@ -194,7 +203,7 @@ export async function buildSpotlightImage({ category, photo, storyCrop, code, lo
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
-    drawSpotlight(ctx, { img: withPhoto ? img : null, storyCrop: crop, code, q1, q2, find, family, pageFamily, drawings: withPhoto ? drawings : [] });
+    drawSpotlight(ctx, { img: withPhoto ? img : null, storyCrop: crop, code, q1, q2, find, family, pageFamily, drawings: withPhoto ? drawings : [], colours: SPOTLIGHT_COLOURS[((colour % SPOTLIGHT_COLOURS.length) + SPOTLIGHT_COLOURS.length) % SPOTLIGHT_COLOURS.length] });
     return canvas;
   };
   const toBlob = (canvas) => new Promise((resolve, reject) => {
