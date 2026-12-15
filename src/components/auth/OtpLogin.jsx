@@ -9,16 +9,14 @@ const CODE_LENGTH = 6;
 const RESEND_AFTER = 30;
 const PHONE_MARK = "\u0000";
 
-function OtpPhoneMessage({ phone }) {
-  // The phone sits wherever {phone} is in each language's sentence, in its own
-  // LTR span so RTL text doesn't move the + sign.
-  // Kurdish writes the + after the digits (9647501234567+).
+export function OtpPhoneMessage({ phone }) {
+  // The phone sits wherever {phone} is in each language's sentence, isolated
+  // as LTR so Kurdish/Arabic text keeps it reading +9647701234567.
   const [before, after = ""] = m.otpSent({ phone: PHONE_MARK }).split(PHONE_MARK);
-  const shown = getLocale() === "ckb" ? phone.replace(/^\+(.*)$/, "$1+") : phone;
   return (
     <p className="text-sm text-[var(--color-ink-soft)]">
       {before}
-      <span dir="ltr" className="font-semibold inline-block">{shown}</span>
+      <bdi dir="ltr" className="font-semibold inline-block">{phone}</bdi>
       {after}
     </p>
   );
@@ -34,25 +32,6 @@ const WhatsAppIcon = (props) => (
     <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.5c-.1.2-.3.3-.1.6.2.3.7 1.2 1.6 1.9 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.8-.1 1.4Z" />
   </svg>
 );
-const TelegramIcon = (props) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden {...props}>
-    <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.64 6.8-1.64 7.75c-.12.55-.45.68-.91.42l-2.5-1.84-1.2 1.16c-.13.13-.25.25-.51.25l.18-2.55 4.64-4.19c.2-.18-.04-.28-.31-.1l-5.73 3.61-2.47-.77c-.54-.17-.55-.54.11-.8l9.65-3.72c.45-.17.84.1.69.78Z" />
-  </svg>
-);
-const SmsIcon = (props) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden {...props}>
-    <path d="M12 3C6.5 3 2 6.7 2 11.2c0 2.4 1.3 4.6 3.4 6.1L4.6 21l4-2.1c1 .3 2.2.5 3.4.5 5.5 0 10-3.7 10-8.2S17.5 3 12 3Zm-4.5 9.4a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm4.5 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm4.5 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z" />
-  </svg>
-);
-
-// Each way to send the code, with its own icon and colours (icon, chosen text,
-// chosen background). SMS has no brand colour, so amber keeps it apart.
-const METHODS = [
-  { id: "whatsapp-otp", label: () => m.otpMethodWhatsapp(), Icon: WhatsAppIcon, color: "#25D366", text: "#128C4A", bg: "#EAF9F0" },
-  { id: "telegram-otp", label: () => m.otpMethodTelegram(), Icon: TelegramIcon, color: "#229ED9", text: "#1D7FB0", bg: "#E8F5FC" },
-  { id: "sms-otp", label: () => m.otpMethodSms(), Icon: SmsIcon, color: "#F59E0B", text: "#B45309", bg: "#FEF5E6" },
-];
-
 function errorFor(code) {
   switch (code) {
     case "OTP_EXPIRED":
@@ -78,17 +57,14 @@ function ErrorBox({ message }) {
   );
 }
 
-// Two-step phone → OTP login shared by seller and admin. Calls the /api/auth
-// routes, then hands the verified role back to the caller for navigation.
+// Two-step phone → OTP login shared by seller and admin. Codes go out on
+// WhatsApp only: a seller must have WhatsApp so buyers can be put in touch.
+// Calls the /api/auth routes, then hands the verified role back to the caller.
 // `phoneHint` shows the "buyers contact you on WhatsApp" note (sellers only).
-// `methods` limits how the code can be sent (ids from METHODS); with one, the
-// choice and the "try another way" row are not shown. Admin login: WhatsApp only.
-export default function OtpLogin({ onVerified, phoneHint = true, methods = null }) {
-  const allowed = methods ? METHODS.filter((mm) => methods.includes(mm.id)) : METHODS;
+export default function OtpLogin({ onVerified, phoneHint = true }) {
   const [step, setStep] = useState("phone"); // phone | otp
   const [dialCode, setDialCode] = useState(DEFAULT_DIAL_CODE);
   const [local, setLocal] = useState("");
-  const [method, setMethod] = useState(allowed[0].id);
   const [verificationKey, setVerificationKey] = useState("");
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -105,7 +81,7 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
     return () => clearTimeout(t);
   }, [cooldown]);
 
-  async function sendOtp(chosenMethod) {
+  async function sendOtp() {
     setError("");
     setLoading(true);
     try {
@@ -113,7 +89,7 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          methodName: chosenMethod,
+          methodName: "whatsapp-otp",
           phoneNumber: e164,
           language: getLocale(),
         }),
@@ -125,12 +101,17 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
         setLoading(false);
         return;
       }
+      if (data.errorCode === "NEEDS_WHATSAPP") {
+        // SMS/Telegram are only for numbers that already have an account.
+        setError(m.otpNeedWhatsapp());
+        setLoading(false);
+        return;
+      }
       if (!res.ok || !data.verificationKey) {
         setError(m.errorGeneral());
         setLoading(false);
         return;
       }
-      setMethod(chosenMethod);
       setVerificationKey(data.verificationKey);
       setCode("");
       setCooldown(RESEND_AFTER);
@@ -147,7 +128,7 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
       setError(m.errorGeneral());
       return;
     }
-    await sendOtp(method);
+    await sendOtp();
   }
 
   function handleVerify(e) {
@@ -202,17 +183,27 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
       <form onSubmit={handleVerify} className="space-y-4">
         <div>
           <OtpPhoneMessage phone={e164} />
-          {/* A typo in the number is one tap to fix. */}
-          <button
-            type="button"
-            onClick={() => { setStep("phone"); setError(""); setCode(""); }}
-            className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--color-ember-50)] px-3 py-1 text-xs font-bold text-[var(--color-ember-600)] hover:bg-[var(--color-ember-100)] transition-colors"
-          >
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.4} d="M15.232 5.232l3.536 3.536M9 13l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 16.536 8 18l1-4.536z" />
-            </svg>
-            {m.changeNumber()}
-          </button>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {/* A typo in the number is one tap to fix. */}
+            <button
+              type="button"
+              onClick={() => { setStep("phone"); setError(""); setCode(""); }}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--color-ember-50)] px-3 py-1 text-xs font-bold text-[var(--color-ember-600)] hover:bg-[var(--color-ember-100)] transition-colors"
+            >
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.4} d="M15.232 5.232l3.536 3.536M9 13l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 16.536 8 18l1-4.536z" />
+              </svg>
+              {m.changeNumber()}
+            </button>
+            {/* The code is a WhatsApp message: one tap to go and read it. */}
+            <a
+              href="whatsapp://"
+              className="inline-flex items-center gap-1 rounded-full bg-[#EAF9F0] px-3 py-1 text-xs font-bold text-[#128C4A] hover:bg-[#d9f3e3] transition-colors"
+            >
+              <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366]" />
+              {m.otpOpenWhatsapp()}
+            </a>
+          </div>
         </div>
         <div>
           <label htmlFor="otp-code" className="block text-sm font-medium text-[var(--color-ink)] mb-1.5">{m.otpLabel()}</label>
@@ -268,7 +259,7 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
           <button
             type="button"
             disabled={loading || cooldown > 0}
-            onClick={() => sendOtp(method)}
+            onClick={() => sendOtp()}
             className="text-[var(--color-ember-600)] hover:text-[var(--color-ember-700)] underline underline-offset-4 disabled:text-[var(--color-ink-fade)] disabled:no-underline"
           >
             {m.resendCode()}
@@ -280,22 +271,9 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
           )}
         </div>
 
-        {allowed.length > 1 && <div className="pt-2 border-t border-[var(--color-hairline)]">
-          <p className="text-[11px] text-[var(--color-ink-fade)] mb-2">{m.otpTryAnother()}</p>
-          <div className="flex flex-wrap gap-2">
-            {allowed.filter((mm) => mm.id !== method).map((mm) => (
-              <button
-                key={mm.id}
-                type="button"
-                disabled={loading}
-                onClick={() => sendOtp(mm.id)}
-                className="rounded-full border border-[var(--color-hairline)] px-3 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-cream)] transition-colors disabled:opacity-50"
-              >
-                {mm.label()}
-              </button>
-            ))}
-          </div>
-        </div>}
+        {cooldown === 0 && (
+          <p className="text-[11.5px] leading-relaxed text-[var(--color-ink-fade)]">{m.otpNotArrived()}</p>
+        )}
       </form>
     );
   }
@@ -327,39 +305,15 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
             className={`${inputCls} flex-1`}
           />
         </div>
-        {phoneHint && <div className="flex items-center gap-1.5 mt-1.5">
-          <svg className="w-3.5 h-3.5 text-green-500 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347" />
-          </svg>
-          <p className="text-[11px] text-[var(--color-ink-fade)]">{m.loginPhoneHint()}</p>
-        </div>}
-      </div>
-
-      {/* How to send the code: all choices in view, one tap each. */}
-      {allowed.length > 1 && <div>
-        <p className="text-sm font-medium text-[var(--color-ink)] mb-1.5">{m.otpChooseMethod()}</p>
-        <div role="radiogroup" aria-label={m.otpChooseMethod()} className={`grid gap-2 ${allowed.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
-          {allowed.map((mm) => {
-            const on = method === mm.id;
-            return (
-              <button
-                key={mm.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setMethod(mm.id)}
-                style={on ? { backgroundColor: mm.bg, borderColor: mm.color, color: mm.text } : undefined}
-                className={`h-11 px-1 flex items-center justify-center gap-1 rounded-xl border text-[12.5px] font-bold whitespace-nowrap transition-colors ${
-                  on ? "shadow-[0_1px_3px_rgba(11,12,15,0.08)]" : "bg-white border-[var(--color-hairline)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <mm.Icon className="w-[18px] h-[18px] shrink-0" style={{ color: mm.color }} />
-                {mm.label()}
-              </button>
-            );
-          })}
+        {/* The code only comes on WhatsApp, so say so before they type. */}
+        <div className="mt-2.5 flex items-start gap-2.5 rounded-xl bg-[#EAF9F0] px-3 py-2.5">
+          <WhatsAppIcon className="w-5 h-5 shrink-0 text-[#25D366] mt-px" />
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-bold text-[#128C4A]">{m.loginWaTitle()}</p>
+            {phoneHint && <p className="text-[11.5px] leading-relaxed text-[#2f5e45]/80 mt-0.5">{m.loginPhoneHint()}</p>}
+          </div>
         </div>
-      </div>}
+      </div>
 
       <ErrorBox message={error} />
       <button
@@ -367,8 +321,14 @@ export default function OtpLogin({ onVerified, phoneHint = true, methods = null 
         disabled={loading || !isPlausiblePhone(dialCode, local)}
         className="w-full bg-rose-600 text-white font-semibold py-3 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50"
       >
-        {loading ? "..." : m.sendCodeBtn()}
+        {loading ? "..." : (
+          <span className="inline-flex items-center justify-center gap-2">
+            <WhatsAppIcon className="w-[18px] h-[18px]" />
+            {m.sendCodeWhatsapp()}
+          </span>
+        )}
       </button>
+
     </form>
   );
 }

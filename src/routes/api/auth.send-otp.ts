@@ -63,6 +63,10 @@ export const Route = createFileRoute('/api/auth/send-otp')({
             const { retryAfterMs } = err.data as { retryAfterMs: number }
             return Response.json({ errorCode: 'OTP_LIMIT', retryAfterMs }, { status: 429 })
           }
+          // SMS/Telegram asked for a number with no account: sign up needs WhatsApp.
+          if (err instanceof ConvexError && (err.data as { code?: string })?.code === 'NEEDS_WHATSAPP') {
+            return Response.json({ errorCode: 'NEEDS_WHATSAPP' }, { status: 403 })
+          }
           console.error('VerifySpeed send failed', err)
           return Response.json(
             { error: 'send_failed' },

@@ -81,6 +81,14 @@ export const sendOtp = action({
       throw new ConvexError({ code: "OTP_LIMIT", retryAfterMs: slot.retryAfterMs });
     }
 
+    // Codes go out on WhatsApp only, so every seller can be reached there by
+    // the admin. SMS/Telegram stay in the validator only so an old open page
+    // gets a clear NEEDS_WHATSAPP answer instead of a bad-request error.
+    if (args.methodName !== "whatsapp-otp") {
+      await ctx.runMutation(internal.otpLimits.releaseSendSlot, { slotId: slot.slotId });
+      throw new ConvexError({ code: "NEEDS_WHATSAPP" });
+    }
+
     // WhatsApp codes go through Pixelence; Telegram/SMS stay on VerifySpeed.
     // The returned verificationKey is Pixelence's requestId; verifyOtp knows a
     // key is Pixelence's when pixelenceOtp has a row for it.
@@ -224,6 +232,22 @@ export const verifyOtpForPhoneChange = action({
     errorCode?: string;
     errorMessage?: string;
   }> => {
+    // Only a logged-in seller can move their own account to a new number.
+    const me = await ctx.runQuery(api.users.getCurrent, {});
+    if (!me || me.role !== "seller") return { ok: false, errorCode: "NOT_SIGNED_IN" };
+
+    // The number is saved here, on the server, from the verified code: the
+    // browser never sends the number to save.
+    const save = async (verifiedPhone: string) => {
+      const res = await ctx.runMutation(internal.users.setVerifiedPhone, {
+        userId: me._id,
+        newPhone: verifiedPhone,
+      });
+      return res === "taken"
+        ? { ok: false, errorCode: "PHONE_TAKEN" }
+        : { ok: true, verifiedPhone };
+    };
+
     // Pixelence (WhatsApp) path: the verified phone is the one we stored at send.
     const pxl = await ctx.runQuery(internal.pixelenceOtp.lookupRequest, {
       requestId: verificationKey,
@@ -234,7 +258,7 @@ export const verifyOtpForPhoneChange = action({
         return { ok: false, errorCode: pxlErrorCode(pxlResult.status) };
       }
       await ctx.runMutation(internal.pixelenceOtp.clearRequest, { requestId: verificationKey });
-      return { ok: true, verifiedPhone: pxl.phone };
+      return await save(pxl.phone);
     }
 
     const result = await vsValidateOtp({ code, verificationKey });
@@ -250,7 +274,7 @@ export const verifyOtpForPhoneChange = action({
     const phone = result.phoneNumber;
     if (!phone) return { ok: false, errorCode: "NO_PHONE" };
 
-    return { ok: true, verifiedPhone: phone };
+    return await save(phone);
   },
 });
 

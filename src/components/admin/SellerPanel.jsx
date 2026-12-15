@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
 import { errorMessage } from "@/lib/errors";
+import { DEFAULT_DIAL_CODE, toE164 } from "@/lib/phone";
 import SellerStores from "@/components/admin/SellerStores";
 import ProductRow, { RowList } from "@/components/admin/ProductRow";
 import {
@@ -36,6 +37,7 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
   const deleteSeller = useMutation(api.users.deleteSeller);
   const setFeeArrangement = useMutation(api.users.setFeeArrangement);
   const createLog = useMutation(api.adminLogs.create);
+  const adminSetPhone = useMutation(api.users.adminSetPhone);
   const toast = useToast();
   const copy = useCopy();
 
@@ -43,7 +45,8 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
   const [value, setValue] = useState(s.feeValue ?? 0);
   const [confirm, setConfirm] = useState(null); // "deactivate" | "admin" | "delete"
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setMode(s.feeMode ?? "default"); setValue(s.feeValue ?? 0); setConfirm(null); }, [s._id, s.feeMode, s.feeValue]);
+  const [newPhone, setNewPhone] = useState(null); // null = not editing
+  useEffect(() => { setMode(s.feeMode ?? "default"); setValue(s.feeValue ?? 0); setConfirm(null); setNewPhone(null); }, [s._id, s.feeMode, s.feeValue]);
 
   const mine = products.filter((p) => p.sellerId === s._id).sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
   const by = (st) => mine.filter((p) => p.status === st);
@@ -68,6 +71,15 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
     await setActive({ id: s._id, isActive: next });
     await createLog({ action: next ? "seller_activated" : "seller_deactivated", sellerName: s.name, notes: s.email || undefined });
   }, next ? "Seller active" : "Seller deactivated");
+
+  // "0770 333 4444" or "+964 770…": shown back as the full number before saving.
+  const typed = (newPhone ?? "").replace(/[^\d+]/g, "");
+  const phoneE164 = typed.startsWith("+") ? typed : typed ? toE164(DEFAULT_DIAL_CODE, typed) : "";
+  const phoneOk = /^\+[1-9]\d{7,14}$/.test(phoneE164) && phoneE164 !== s.phone;
+  const savePhone = () => run(async () => {
+    await adminSetPhone({ id: s._id, phone: phoneE164 });
+    setNewPhone(null);
+  }, "Number changed");
 
   const stat = (label, val, tone = "") => (
     <div className="rounded-xl bg-adm-sunk px-3 py-2.5 min-w-0">
@@ -140,10 +152,32 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
       <section className="space-y-2">
         <SectionTitle>Account</SectionTitle>
         <div className="rounded-2xl border border-adm-line bg-adm-surface p-3.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+          <span className="text-adm-fade">Phone</span>
+          <span className="flex items-center justify-between gap-2 min-w-0">
+            <span dir="ltr" className="tabular-nums truncate">{fmtPhone(s.phone)}</span>
+            {newPhone === null && (
+              <button type="button" onClick={() => setNewPhone("")} className="shrink-0 text-[12.5px] font-semibold text-adm-accent">Change number</button>
+            )}
+          </span>
           {s.email && <><span className="text-adm-fade">Email</span><span className="truncate" dir="ltr">{s.email}</span></>}
           {(s.city || s.address) && <><span className="text-adm-fade">Address</span><span>{[s.city, s.address].filter(Boolean).join(", ")}</span></>}
           {s.registeredAt && <><span className="text-adm-fade">Joined</span><span dir="ltr">{new Date(s.registeredAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Baghdad" })}</span></>}
         </div>
+        {newPhone !== null && (
+          <div className="rounded-2xl border border-adm-line bg-adm-surface p-3.5 space-y-2">
+            <label htmlFor="seller-new-phone" className={labelCls}>New number (must have WhatsApp)</label>
+            <input id="seller-new-phone" type="tel" inputMode="tel" dir="ltr" autoFocus placeholder="0770 123 4567"
+              value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className={inputCls} />
+            <p className="text-[11.5px] text-adm-fade">
+              {phoneE164 ? <>Will be saved as <span dir="ltr" className="font-semibold tabular-nums text-adm-ink">{fmtPhone(phoneE164)}</span>. </> : null}
+              They log in with this number by WhatsApp. Their products, sales and stores stay the same.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" disabled={busy || !phoneOk} onClick={savePhone} className={`${btn("dark")} flex-1`}>Save number</button>
+              <button type="button" onClick={() => setNewPhone(null)} className={`${btn("outline")} flex-1`}>{m.adminCancel()}</button>
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface p-3.5">
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold">{s.isActive ? m.adminActive() : m.adminInactive()}</p>

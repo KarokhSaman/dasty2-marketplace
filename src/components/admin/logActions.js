@@ -37,6 +37,8 @@ export const ACTIONS = {
   fee_receipt_linked: ["Payment receipt linked", "green"],
   fee_receipt_admin_uploaded: ["Payment receipt added by admin", "green"],
   seller_fee_changed: ["Fee deal changed", "amber"],
+  seller_phone_changed: ["Seller number changed", "blue"],
+  phone_updated: ["Seller changed their number", "blue"],
   seller_promoted_to_admin: ["Made admin", "accent"],
   admin_demoted_to_seller: ["Made seller", "grey"],
   admin_promoted_to_super_admin: ["Made super admin", "accent"],
