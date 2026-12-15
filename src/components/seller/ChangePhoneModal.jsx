@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { useAction, useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
 import { getLocale, getTextDirection } from "@/paraglide/runtime";
-import { DEFAULT_DIAL_CODE, DIAL_CODES, OTP_METHODS, toE164, isPlausiblePhone } from "@/lib/phone";
+import { DEFAULT_DIAL_CODE, DIAL_CODES, toE164, isPlausiblePhone } from "@/lib/phone";
 import CustomSelect from "@/components/ui/CustomSelect";
+import { OtpPhoneMessage } from "@/components/auth/OtpLogin";
 
 export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
   const locale = getLocale();
-  const [step, setStep] = useState("phone"); // "phone" | "method" | "otp"
+  // Codes go out on WhatsApp only, so the new number must have WhatsApp.
+  const [step, setStep] = useState("phone"); // "phone" | "otp"
   const [dialCode, setDialCode] = useState(DEFAULT_DIAL_CODE); // Default to Iraq
   const [local, setLocal] = useState("");
-  const [otpMethod, setOtpMethod] = useState("whatsapp-otp"); // Default to WhatsApp
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -21,26 +22,19 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
 
   const sendOtp = useAction(api.authActions.sendOtp);
   const verifyOtpForPhoneChange = useAction(api.authActions.verifyOtpForPhoneChange);
-  const updatePhone = useMutation(api.users.updatePhone);
 
-  function handlePhoneSubmit(e) {
+  async function handlePhoneSubmit(e) {
     e.preventDefault();
     setError("");
     if (!isPlausiblePhone(dialCode, local)) {
       setError("Please enter a valid phone number");
       return;
     }
-    setStep("method");
-  }
-
-  async function handleSendOtp(e) {
-    e.preventDefault();
-    setError("");
     setLoading(true);
 
     try {
       const result = await sendOtp({
-        methodName: otpMethod,
+        methodName: "whatsapp-otp",
         phoneNumber: e164,
         language: "en",
         clientIpv4: "127.0.0.1",
@@ -67,12 +61,11 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
       });
 
       if (!result.ok) {
-        setError(result.errorMessage || "Invalid OTP");
+        setError(result.errorCode === "PHONE_TAKEN" ? m.changePhoneTaken() : (result.errorMessage || m.errorInvalidCode()));
         return;
       }
 
-      // OTP verified, now update the phone in database
-      await updatePhone({ newPhone: result.verifiedPhone });
+      // The server already saved the verified number.
       onSuccess(result.verifiedPhone);
     } catch (err) {
       setError(err.message || "Failed to verify OTP");
@@ -82,14 +75,9 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
   }
 
   function handleBack() {
-    if (step === "otp") {
-      setStep("method");
-      setCode("");
-      setError("");
-    } else if (step === "method") {
-      setStep("phone");
-      setError("");
-    }
+    setStep("phone");
+    setCode("");
+    setError("");
   }
 
   const dialCodeOptions = DIAL_CODES.map(d => ({ value: d.code, label: d.label }));
@@ -142,6 +130,10 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
               </div>
             </div>
 
+            <p className="rounded-xl bg-[#EAF9F0] px-3 py-2 text-[11.5px] font-semibold text-[#128C4A]">
+              {m.loginWaTitle()}
+            </p>
+
             {error && (
               <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-600">
                 {error}
@@ -151,10 +143,10 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
             <div className="flex gap-2 pt-1">
               <button
                 type="submit"
-                disabled={!local}
+                disabled={!local || loading}
                 className="flex-1 bg-[var(--color-ember-500)] hover:bg-[var(--color-ember-600)] text-white text-sm font-semibold py-2.5 rounded-xl transition-colors disabled:opacity-50"
               >
-                {m.changePhoneContinue()}
+                {loading ? "..." : m.sendCodeWhatsapp()}
               </button>
               <button
                 type="button"
@@ -165,59 +157,9 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
               </button>
             </div>
           </form>
-        ) : step === "method" ? (
-          <form onSubmit={handleSendOtp} className="space-y-4">
-            <p className="text-xs text-[var(--color-ink-soft)]">
-              {m.changePhoneMethod()}
-            </p>
-
-            <div className="space-y-2">
-              {OTP_METHODS.map((methodOption) => (
-                <label key={methodOption.id} className="flex items-center p-3 border-2 rounded-xl cursor-pointer transition-colors" style={{
-                  borderColor: otpMethod === methodOption.id ? "var(--color-ember-400)" : "var(--color-hairline)",
-                  backgroundColor: otpMethod === methodOption.id ? "var(--color-ember-50)" : "white",
-                }}>
-                  <input
-                    type="radio"
-                    name="otpMethod"
-                    value={methodOption.id}
-                    checked={otpMethod === methodOption.id}
-                    onChange={(e) => setOtpMethod(e.target.value)}
-                    className="w-4 h-4 accent-[var(--color-ember-500)]"
-                  />
-                  <span className="ms-3 text-sm font-medium text-[var(--color-ink)]">{methodOption.label}</span>
-                </label>
-              ))}
-            </div>
-
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-600">
-                {error}
-              </div>
-            )}
-
-            <div className="flex gap-2 pt-1">
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex-1 bg-[var(--color-ember-500)] hover:bg-[var(--color-ember-600)] text-white text-sm font-semibold py-2.5 rounded-xl transition-colors disabled:opacity-50"
-              >
-                {loading ? "..." : m.changePhoneSend()}
-              </button>
-              <button
-                type="button"
-                onClick={handleBack}
-                className="flex-1 bg-[var(--color-cream-deep)] text-[var(--color-ink)] text-sm font-semibold py-2.5 rounded-xl hover:bg-[var(--color-cream-deep)] transition-colors"
-              >
-                {m.changePhoneBack()}
-              </button>
-            </div>
-          </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-3">
-            <p className="text-xs text-[var(--color-ink-soft)] mb-2" dir="ltr">
-              {m.otpSent({ phone: e164 })}
-            </p>
+            <div className="mb-2"><OtpPhoneMessage phone={e164} /></div>
 
             <div>
               <label className="block text-xs font-medium text-[var(--color-ink-soft)] mb-1">

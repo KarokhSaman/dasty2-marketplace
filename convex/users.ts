@@ -291,20 +291,61 @@ export const updateProfile = mutation({
   },
 });
 
-export const updatePhone = mutation({
-  args: { newPhone: v.string() },
-  returns: v.object({ success: v.boolean() }),
-  handler: async (ctx, { newPhone }) => {
-    const seller = await requireCurrentSeller(ctx);
-    const oldPhone = seller.phone;
-    await ctx.db.patch(seller._id, { phone: newPhone });
+// The admin moves a seller to a new number, e.g. one who signed up with a
+// number that has no WhatsApp and can no longer get a login code. The account,
+// products and sales stay; only the login number changes. The seller logs in
+// with the new number by WhatsApp.
+export const adminSetPhone = mutation({
+  args: { id: v.id("users"), phone: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { id, phone }) => {
+    const { user } = await requireAdmin(ctx);
+    const next = phone.trim();
+    if (!/^\+[1-9]\d{7,14}$/.test(next)) throw new ConvexError("Enter the full number, e.g. +9647701234567");
+    const seller = await ctx.db.get(id);
+    if (!seller || seller.role !== "seller") throw new ConvexError("Seller not found");
+    if (seller.phone === next) return null;
+    const taken = await ctx.db
+      .query("users")
+      .withIndex("by_phone", (q) => q.eq("phone", next))
+      .first();
+    if (taken) throw new ConvexError(`That number already belongs to ${taken.name || "another account"}`);
+    await ctx.db.patch(id, { phone: next });
     await ctx.db.insert("adminLogs", {
-      action: "phone_updated",
+      adminName: user!.name,
+      action: "seller_phone_changed",
       sellerName: seller.name,
-      notes: `Phone changed from ${oldPhone} to ${newPhone}`,
+      notes: `${seller.phone} → ${next}`,
       createdAt: new Date().toISOString(),
     });
-    return { success: true };
+    return null;
+  },
+});
+
+// A seller's new number, saved only by authActions.verifyOtpForPhoneChange
+// after the code sent to that number checks out. Internal so a browser can't
+// put an unverified number (or someone else's) on its account.
+export const setVerifiedPhone = internalMutation({
+  args: { userId: v.id("users"), newPhone: v.string() },
+  returns: v.union(v.literal("ok"), v.literal("taken")),
+  handler: async (ctx, { userId, newPhone }) => {
+    const seller = await ctx.db.get(userId);
+    if (!seller || seller.role !== "seller") throw new ConvexError("Seller not found");
+    if (seller.phone === newPhone) return "ok";
+    const taken = await ctx.db
+      .query("users")
+      .withIndex("by_phone", (q) => q.eq("phone", newPhone))
+      .first();
+    if (taken) return "taken";
+    await ctx.db.patch(userId, { phone: newPhone });
+    await ctx.db.insert("adminLogs", {
+      adminName: seller.name || "Seller",
+      action: "phone_updated",
+      sellerName: seller.name,
+      notes: `${seller.phone} → ${newPhone}`,
+      createdAt: new Date().toISOString(),
+    });
+    return "ok";
   },
 });
 
