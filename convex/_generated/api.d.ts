@@ -21,6 +21,8 @@ import type * as messageTemplates from "../messageTemplates.js";
 import type * as migrate from "../migrate.js";
 import type * as migrateImages from "../migrateImages.js";
 import type * as migrate_image_urls from "../migrate_image_urls.js";
+import type * as momStories from "../momStories.js";
+import type * as momStoriesAi from "../momStoriesAi.js";
 import type * as notifications from "../notifications.js";
 import type * as offers from "../offers.js";
 import type * as otpLimits from "../otpLimits.js";
@@ -55,6 +57,8 @@ declare const fullApi: ApiFromModules<{
   migrate: typeof migrate;
   migrateImages: typeof migrateImages;
   migrate_image_urls: typeof migrate_image_urls;
+  momStories: typeof momStories;
+  momStoriesAi: typeof momStoriesAi;
   notifications: typeof notifications;
   offers: typeof offers;
   otpLimits: typeof otpLimits;

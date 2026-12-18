@@ -9,6 +9,7 @@ import { buildSpotlightImage } from "@/lib/spotlightImage";
 import { getCityLabel } from "@/lib/cities";
 import { CATEGORY_CONFIG } from "@/lib/categories";
 import { formatAmount } from "@/components/ui";
+import MomStories from "@/components/admin/MomStories";
 import {
   PageHeader, Card, Empty, Skeleton, Segmented, FilterChips, Code, Thumb, btn, fmtIQD, useToast, useCopy, IconCheck, IconCopy, IconStar,
 } from "@/components/admin/ui";
@@ -52,6 +53,11 @@ const LISTS = [
   { value: "today", label: "Approved today" },
   { value: "week", label: "This week" },
   { value: "all", label: "All live" },
+];
+// Product stories, or the weekly "For Moms" info story.
+const MODES = [
+  { value: "products", label: "Products" },
+  { value: "moms", label: "For Moms" },
 ];
 const PRICE = [
   { value: "none", label: "Without price" },
@@ -178,6 +184,7 @@ export default function AdminStoriesPage() {
   const products = useQuery(api.products.getAll);
   const toast = useToast();
   const copy = useCopy();
+  const [mode, setMode] = useState("products");
   const [list, setList] = useState("today");
   const [price, setPrice] = useState("none");
   const [category, setCategory] = useState("");
@@ -306,6 +313,16 @@ export default function AdminStoriesPage() {
     setCopiedIds((ids) => (ids.includes(p._id) ? ids : [...ids, p._id]));
   }
 
+  if (mode === "moms") {
+    return (
+      <div className="max-w-[760px]">
+        <PageHeader title="Stories" sub="The weekly هەینیی دایکان story: tips for mothers, no products" />
+        <Segmented options={MODES} value={mode} onChange={setMode} className="mb-3" />
+        <MomStories />
+      </div>
+    );
+  }
+
   if (!products) return <Skeleton rows={5} />;
 
   if (reel) {
@@ -368,6 +385,7 @@ export default function AdminStoriesPage() {
   return (
     <div className="max-w-[760px]">
       <PageHeader title="Stories" sub={`Pick up to ${MAX} live products, then make their stories or Spotlights at once, or one reel of up to ${REEL_MAX}`} />
+      <Segmented options={MODES} value={mode} onChange={setMode} className="mb-2" />
       <Segmented options={PRICE} value={price} onChange={setPrice} className="mb-2" />
       <Segmented options={LISTS} value={list} onChange={setList} className="mb-2.5" size="sm" />
       {categories.length > 2 && <div className="mb-2.5"><FilterChips options={categories} value={cat} onChange={setCategory} /></div>}

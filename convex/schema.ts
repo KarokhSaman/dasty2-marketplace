@@ -209,6 +209,19 @@ export default defineSchema({
   })
     .index("by_key_and_locale", ["key", "locale"]),
 
+  // "For Moms" info stories the admin has made (Admin → Stories → For Moms).
+  // Kept so a story can be made again, and so new topic suggestions skip
+  // what has already been posted.
+  momStories: defineTable({
+    topic:    v.string(),
+    title:    v.string(),
+    intro:    v.string(),
+    points:   v.array(v.string()),
+    question: v.string(),
+    colour:   v.number(),
+    madeBy:   v.string(),
+  }),
+
   notifications: defineTable({
     sellerId: v.string(),
     productId: v.string(),
