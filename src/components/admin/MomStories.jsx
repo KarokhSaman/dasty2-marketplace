@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
-import { buildInfoStorySlides, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
+import { buildInfoStorySlides, hasLastSlide, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
 import { shareStoryFiles } from "@/lib/storyImage";
 import { Card, PageHeader, Segmented, btn, inputCls, labelCls, useToast, IconRotate, IconTrash } from "@/components/admin/ui";
 
@@ -16,6 +16,18 @@ const COLOURS = [
   { value: 1, label: "Teal" },
   { value: 2, label: "Navy" },
 ];
+// The last slide: quiz by default; every kind's text is written at once so switching is free.
+const LAST_SLIDES = [
+  { value: "quiz", label: "Quiz" },
+  { value: "poll", label: "Poll" },
+  { value: "ask", label: "Ask us" },
+  { value: "save", label: "Recap" },
+  { value: "none", label: "None" },
+];
+const TRUE_FALSE = [
+  { value: true, label: "True · ڕاستە" },
+  { value: false, label: "False · هەڵە" },
+];
 const SAVED_KEY = "mndallan-mom-suggestions";
 
 const errorText = (err, fallback) => (err instanceof ConvexError && typeof err.data === "string" ? err.data : fallback);
@@ -24,7 +36,32 @@ function Spinner() {
   return <span className="w-4 h-4 shrink-0 border-2 border-current/30 border-t-current rounded-full animate-spin" />;
 }
 
-const emptyDraft = { topic: "", title: "", intro: "", points: "", question: "", colour: 0 };
+const emptyDraft = { topic: "", title: "", intro: "", points: "", lastSlide: "quiz", question: "", quizStatement: "", quizTrue: true, ask: "", recap: "", colour: 0 };
+
+// A saved story (or a freshly written one) as the edit form's fields.
+const toDraft = (s, extra) => ({
+  ...emptyDraft,
+  topic: s.topic ?? "",
+  title: s.title,
+  intro: s.intro,
+  points: s.points.join("\n"),
+  lastSlide: s.lastSlide ?? (s.quiz ? "quiz" : s.question ? "poll" : "none"),
+  question: s.question ?? "",
+  quizStatement: s.quiz?.statement ?? "",
+  quizTrue: s.quiz?.isTrue ?? true,
+  ask: s.ask ?? "",
+  recap: (s.recap ?? []).join("\n"),
+  ...extra,
+});
+
+const lines = (text) => text.split("\n").map((p) => p.trim()).filter(Boolean);
+
+// The last slide as the drawing code wants it.
+const lastOf = (d) => ({
+  kind: d.lastSlide,
+  text: d.lastSlide === "quiz" ? d.quizStatement : d.lastSlide === "poll" ? d.question : d.ask,
+  recap: lines(d.recap),
+});
 
 export default function MomStories() {
   const toast = useToast();
@@ -71,7 +108,7 @@ export default function MomStories() {
     setWriting(topic);
     try {
       const s = await write({ topic });
-      setDraft({ topic, title: s.title, intro: s.intro, points: s.points.join("\n"), question: s.question, colour: ((recent?.[0]?.colour ?? -1) + 1) % COLOURS.length });
+      setDraft(toDraft({ ...s, topic, lastSlide: "quiz" }, { colour: ((recent?.[0]?.colour ?? -1) + 1) % COLOURS.length }));
       window.scrollTo(0, 0);
     } catch (err) {
       toast(errorText(err, "Could not write the story"), "error");
@@ -80,21 +117,25 @@ export default function MomStories() {
     }
   }
 
-  const points = (d) => d.points.split("\n").map((p) => p.trim()).filter(Boolean);
+  const points = (d) => lines(d.points);
 
   async function makeSlides() {
     const pts = points(draft);
     if (!draft.title.trim() || !pts.length) { toast("Add a title and at least one point", "error"); return; }
     setMaking(true);
     try {
-      const blobs = await buildInfoStorySlides({ title: draft.title, intro: draft.intro, points: pts, question: draft.question, colour: draft.colour });
+      const blobs = await buildInfoStorySlides({ title: draft.title, intro: draft.intro, points: pts, last: lastOf(draft), colour: draft.colour });
       const day = new Date().toISOString().slice(0, 10);
       const made = blobs.map((b, i) => {
         const file = new File([b], `mndallan-moms-${day}-${i + 1}.png`, { type: "image/png" });
         return { file, url: URL.createObjectURL(file) };
       });
       if (!draft.savedId) {
-        const id = await save({ topic: draft.topic || draft.title, title: draft.title, intro: draft.intro, points: pts, question: draft.question, colour: draft.colour });
+        const id = await save({
+          topic: draft.topic || draft.title, title: draft.title, intro: draft.intro, points: pts, colour: draft.colour,
+          lastSlide: draft.lastSlide, question: draft.question, quiz: { statement: draft.quizStatement, isTrue: draft.quizTrue },
+          ask: draft.ask, recap: lines(draft.recap),
+        });
         setDraft((d) => ({ ...d, savedId: id }));
       }
       setSlides(made);
@@ -121,7 +162,9 @@ export default function MomStories() {
           actions={<button type="button" onClick={() => setSlides(null)} className={btn("ghost")}>Back</button>} />
         <p className="rounded-2xl bg-adm-sunk px-3.5 py-3 text-[12.5px] text-adm-soft leading-relaxed mb-3">
           1. Save all to Photos. 2. In Instagram, add a story and pick them in order.
-          {draft?.question ? <> 3. On the last one, add a <b>Poll</b> or <b>Questions</b> sticker on the dashed space.</> : null}
+          {hasLastSlide(lastOf(draft)) && draft.lastSlide === "quiz" && <> 3. On the last one, add a <b>Quiz</b> sticker on the dashed space: question <b dir="rtl">ڕاستە یان هەڵە؟</b>, answers <b dir="rtl">ڕاستە</b> and <b dir="rtl">هەڵە</b>, and mark <b dir="rtl">{draft.quizTrue ? "ڕاستە" : "هەڵە"}</b> as correct.</>}
+          {hasLastSlide(lastOf(draft)) && draft.lastSlide === "poll" && <> 3. On the last one, add a <b>Poll</b> sticker on the dashed space.</>}
+          {hasLastSlide(lastOf(draft)) && draft.lastSlide === "ask" && <> 3. On the last one, add a <b>Questions</b> sticker on the dashed space. Answers you get are ideas for next Fridays.</>}
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-24">
           {slides.map((s, i) => (
@@ -160,8 +203,33 @@ export default function MomStories() {
             <textarea id="ms-points" dir="rtl" lang="ckb" rows={8} className={`${inputCls} h-auto py-2.5 leading-relaxed`} value={draft.points} onChange={set("points")} />
           </div>
           <div>
-            <label className={labelCls} htmlFor="ms-q">Question for the last slide · leave empty for none</label>
-            <input id="ms-q" dir="rtl" lang="ckb" className={inputCls} value={draft.question} onChange={set("question")} />
+            <span className={labelCls}>Last slide</span>
+            <Segmented options={LAST_SLIDES} value={draft.lastSlide} onChange={(lastSlide) => setDraft((d) => ({ ...d, lastSlide, savedId: undefined }))} size="sm" className="mb-2" />
+            {draft.lastSlide === "quiz" && (
+              <>
+                <label className={labelCls} htmlFor="ms-quiz">True or false statement · for the Quiz sticker</label>
+                <input id="ms-quiz" dir="rtl" lang="ckb" className={`${inputCls} mb-2`} value={draft.quizStatement} onChange={set("quizStatement")} />
+                <Segmented options={TRUE_FALSE} value={draft.quizTrue} onChange={(quizTrue) => setDraft((d) => ({ ...d, quizTrue, savedId: undefined }))} size="sm" />
+              </>
+            )}
+            {draft.lastSlide === "poll" && (
+              <>
+                <label className={labelCls} htmlFor="ms-q">Poll question · for the Poll sticker</label>
+                <input id="ms-q" dir="rtl" lang="ckb" className={inputCls} value={draft.question} onChange={set("question")} />
+              </>
+            )}
+            {draft.lastSlide === "ask" && (
+              <>
+                <label className={labelCls} htmlFor="ms-ask">Invitation · for the Questions sticker</label>
+                <input id="ms-ask" dir="rtl" lang="ckb" className={inputCls} value={draft.ask} onChange={set("ask")} />
+              </>
+            )}
+            {draft.lastSlide === "save" && (
+              <>
+                <label className={labelCls} htmlFor="ms-recap">The 3 main points, short · one per line</label>
+                <textarea id="ms-recap" dir="rtl" lang="ckb" rows={3} className={`${inputCls} h-auto py-2.5 leading-relaxed`} value={draft.recap} onChange={set("recap")} />
+              </>
+            )}
           </div>
           <div>
             <span className={labelCls}>Colour</span>
@@ -175,7 +243,7 @@ export default function MomStories() {
         </Card>
         <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 py-3">
           <button type="button" onClick={makeSlides} disabled={making} className={`${btn("primary", "lg")} w-full max-w-[760px]`}>
-            {making ? <><Spinner /> Making…</> : `Make ${1 + Math.ceil(points(draft).length / 4) + (draft.question.trim() ? 1 : 0)} slides`}
+            {making ? <><Spinner /> Making…</> : `Make ${1 + Math.ceil(points(draft).length / 4) + (hasLastSlide(lastOf(draft)) ? 1 : 0)} slides`}
           </button>
         </div>
       </div>
@@ -223,7 +291,7 @@ export default function MomStories() {
             <div key={r._id} className="flex items-center gap-2 rounded-2xl border border-adm-line bg-adm-surface p-2.5 mb-2">
               <span className="w-3 h-8 rounded-full shrink-0" style={{ background: INFO_STORY_COLOURS[r.colour]?.[0] }} />
               <button type="button" className="flex-1 min-w-0 text-start" disabled={busy}
-                onClick={() => setDraft({ topic: r.topic, title: r.title, intro: r.intro, points: r.points.join("\n"), question: r.question, colour: r.colour, savedId: r._id })}>
+                onClick={() => setDraft(toDraft(r, { colour: r.colour, savedId: r._id }))}>
                 <span dir="rtl" lang="ckb" className="block text-[13.5px] font-semibold truncate">{r.title}</span>
                 <span className="block text-[11.5px] text-adm-fade">{new Date(r._creationTime).toLocaleDateString("en-GB")} · {r.madeBy}</span>
               </button>

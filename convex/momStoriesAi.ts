@@ -96,7 +96,15 @@ End your reply with only this JSON, nothing after it:
   },
 });
 
-type Story = { title: string; intro: string; points: string[]; question: string };
+type Story = {
+  title: string;
+  intro: string;
+  points: string[];
+  question: string;
+  quiz: { statement: string; isTrue: boolean };
+  ask: string;
+  recap: string[];
+};
 
 const STORY_SCHEMA = {
   type: "object",
@@ -105,12 +113,21 @@ const STORY_SCHEMA = {
     intro: { type: "string" },
     points: { type: "array", items: { type: "string" } },
     question: { type: "string" },
+    quiz: {
+      type: "object",
+      properties: { statement: { type: "string" }, isTrue: { type: "boolean" } },
+      required: ["statement", "isTrue"],
+      additionalProperties: false,
+    },
+    ask: { type: "string" },
+    recap: { type: "array", items: { type: "string" } },
   },
-  required: ["title", "intro", "points", "question"],
+  required: ["title", "intro", "points", "question", "quiz", "ask", "recap"],
   additionalProperties: false,
 };
 
-// The slides' text for one topic.
+// The slides' text for one topic, with every kind of last slide written so
+// the admin can switch between them without another call.
 export const writeStory = action({
   args: { topic: v.string() },
   handler: async (ctx, { topic }): Promise<Story> => {
@@ -122,7 +139,12 @@ All text in Central Kurdish (Sorani, Arabic script), warm and simple, the way a 
 - title: the story headline, at most 8 words.
 - intro: one short line under the title, at most 12 words.
 - points: 5 to 7 tips. Each is one practical sentence, at most 14 words, that a mother can act on. No numbering.
-- question: a short question to ask followers on the last slide (for a poll or question sticker), at most 8 words.`;
+
+Then the text for each possible last slide (the admin picks one):
+- quiz: a common myth or a surprising fact about this topic, as a statement followers judge true or false with Instagram's quiz sticker. One of the points above must make the right answer clear. statement: at most 12 words, no question mark. isTrue: whether the statement is true.
+- question: a short poll question with a yes/no or this/that answer, at most 8 words.
+- ask: a short line inviting followers to send their own question about this topic or for next Friday, at most 10 words.
+- recap: the 3 most important points, each shortened to at most 6 words.`;
 
     try {
       const msg = await client().beta.messages.create({
@@ -136,11 +158,15 @@ All text in Central Kurdish (Sorani, Arabic script), warm and simple, the way a 
       });
       checkStop(msg);
       const s = JSON.parse(textOf(msg.content)) as Story;
+      const list = (a: string[]) => a.map((p) => p.trim()).filter(Boolean);
       return {
         title: s.title.trim(),
         intro: s.intro.trim(),
-        points: s.points.map((p) => p.trim()).filter(Boolean).slice(0, 8),
+        points: list(s.points).slice(0, 8),
         question: s.question.trim(),
+        quiz: { statement: s.quiz.statement.trim(), isTrue: !!s.quiz.isTrue },
+        ask: s.ask.trim(),
+        recap: list(s.recap).slice(0, 3),
       };
     } catch (err) {
       if (err instanceof SyntaxError) throw new ConvexError("The story came back in the wrong shape. Try again.");

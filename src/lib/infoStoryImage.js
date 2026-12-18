@@ -5,8 +5,9 @@
 // series sits with the How to buy / sell highlights.
 //
 // Slides: a cover (series badge, title, one-line intro), then the points as
-// numbered white cards, a few per slide, and optionally a last slide with a
-// question and an empty space for Instagram's poll or question sticker.
+// numbered white cards, a few per slide, and optionally a last slide: a
+// true-or-false statement for Instagram's quiz sticker, a poll question, an
+// invitation for the questions sticker, or a short recap to screenshot.
 
 import {
   STORY_W as W, STORY_H as H, BRAND, INK, STORY_FONT,
@@ -189,21 +190,72 @@ function drawPoints(ctx, { title, points, start, family, pageFamily }) {
   });
 }
 
-function drawQuestion(ctx, { question, family }) {
+// A last slide for one of Instagram's stickers: an optional badge, the text,
+// and an empty dashed space where the sticker goes.
+function drawSticker(ctx, { badge, text, family }) {
   const font = (px) => `900 ${px}px ${family}`;
+  if (badge) drawBadge(ctx, { text: badge, y: 360, family });
   ctx.save();
-  const { f, lines } = fitWrap(ctx, font, question, 84, W - 200, 3, 52);
+  const { f, lines } = fitWrap(ctx, font, text, 84, W - 200, 3, 52);
   ctx.fillStyle = "#ffffff"; ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  lines.forEach((line, i) => ctx.fillText(line, W / 2, 560 + i * f * 1.6));
+  lines.forEach((line, i) => ctx.fillText(line, W / 2, 600 + i * f * 1.6));
   ctx.restore();
 
-  // an empty dashed space where the poll / question sticker goes
-  const sw = 820, sh = 560, sx = (W - sw) / 2, sy = 900;
+  const sw = 820, sh = 520, sx = (W - sw) / 2, sy = 960;
   ctx.save();
   roundedRect(ctx, sx, sy, sw, sh, 48);
   ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fill();
   ctx.setLineDash([22, 18]); ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 5; ctx.stroke();
   ctx.restore();
+}
+
+// A short recap of the most important points, to screenshot (viewers can't
+// save a story, but they can screenshot it).
+function drawRecap(ctx, { title, recap, family, pageFamily }) {
+  drawBadge(ctx, { text: "کورتەی ئەمڕۆ", y: 300, family });
+  ctx.save();
+  const { f, lines } = fitWrap(ctx, (px) => `900 ${px}px ${family}`, title, 72, W - 200, 2, 48);
+  ctx.fillStyle = "#ffffff"; ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  lines.forEach((line, i) => ctx.fillText(line, W / 2, 560 + i * f * 1.5));
+  let y = 560 + (lines.length - 1) * f * 1.5 + 100;
+  ctx.restore();
+
+  const cx = 64, cw = W - 128, h = 150, mark = 80;
+  for (const r of recap) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+    roundedRect(ctx, cx, y, cw, h, 36); ctx.fillStyle = "#ffffff"; ctx.fill();
+    ctx.restore();
+    // a tick in a red circle on the right
+    const mx = cx + cw - 48 - mark / 2, my = y + h / 2;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(mx, my, mark / 2, 0, Math.PI * 2); ctx.fillStyle = BRAND; ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(mx - 17, my + 1); ctx.lineTo(mx - 5, my + 13); ctx.lineTo(mx + 18, my - 12); ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    const { f: fr } = fitWrap(ctx, (px) => `700 ${px}px ${pageFamily}`, r, 54, cw - 48 * 2 - mark - 28, 1, 34);
+    ctx.font = `700 ${fr}px ${pageFamily}`;
+    ctx.fillStyle = INK; ctx.direction = "rtl"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(r, mx - mark / 2 - 28, my + 2);
+    ctx.restore();
+    y += h + 36;
+  }
+
+  ctx.save();
+  ctx.fillStyle = "#ffffff"; ctx.font = `900 46px ${family}`; ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("سکرینشۆتی بکە، بیرت نەچێت", W / 2, Math.max(y + 90, 1560));
+  ctx.restore();
+}
+
+// What each last slide says above its sticker.
+const STICKER_BADGE = { quiz: "ڕاستە یان هەڵە؟", poll: null, ask: "پرسیارت هەیە؟" };
+
+// Whether `last` has the text its slide needs.
+export function hasLastSlide(last) {
+  if (!last || last.kind === "none") return false;
+  if (last.kind === "save") return (last.recap ?? []).some((r) => r.trim());
+  return !!last.text?.trim();
 }
 
 /**
@@ -213,12 +265,13 @@ function drawQuestion(ctx, { question, family }) {
  * @param {string}   p.title     headline, e.g. "What to pack in your hospital bag"
  * @param {string}   [p.intro]   one short line under the title on the cover
  * @param {string[]} p.points    the tips, one per card
- * @param {string}   [p.question] a question for a poll/question sticker on a last slide
+ * @param {object}   [p.last]    the last slide: { kind: "quiz" | "poll" | "ask" | "save" | "none",
+ *                               text (the quiz statement, poll question or ask line), recap (for "save") }
  * @param {number}   [p.colour]  0 wine, 1 teal, 2 navy
  * @param {string}   [p.series]  the series badge (default "هەینیی دایکان")
  * @returns {Promise<Blob[]>}
  */
-export async function buildInfoStorySlides({ title, intro, points = [], question, colour = 0, series = INFO_SERIES_NAME }) {
+export async function buildInfoStorySlides({ title, intro, points = [], last = { kind: "none" }, colour = 0, series = INFO_SERIES_NAME }) {
   const drawingUrls = CATEGORY_CONFIG.filter((c) => c.value !== "all").map((c) => c.img);
   const [storyOk, spotOk, ...drawingImgs] = await Promise.all([
     loadStoryFonts(),
@@ -242,7 +295,7 @@ export async function buildInfoStorySlides({ title, intro, points = [], question
   const slides = [
     { kind: "cover" },
     ...chunks.map((c) => ({ kind: "points", ...c })),
-    ...(question?.trim() ? [{ kind: "question" }] : []),
+    ...(hasLastSlide(last) ? [{ kind: "last" }] : []),
   ];
 
   const toBlob = (canvas) => new Promise((resolve, reject) => {
@@ -256,7 +309,8 @@ export async function buildInfoStorySlides({ title, intro, points = [], question
     drawBackground(ctx, colours, drawings);
     if (s.kind === "cover") drawCover(ctx, { title, intro, series, family, pageFamily });
     else if (s.kind === "points") drawPoints(ctx, { title, points: s.pts, start: s.start, family, pageFamily });
-    else drawQuestion(ctx, { question, family });
+    else if (last.kind === "save") drawRecap(ctx, { title, recap: last.recap.map((r) => r.trim()).filter(Boolean), family, pageFamily });
+    else drawSticker(ctx, { badge: STICKER_BADGE[last.kind], text: last.text.trim(), family });
     drawPageMark(ctx, { page: i, pages: slides.length, pageFamily });
     return canvas;
   };
