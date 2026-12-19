@@ -8,23 +8,30 @@ import ProductPanel from "@/components/admin/ProductPanel";
 import ReviewMode from "@/components/admin/ReviewMode";
 import ConnectBuyer from "@/components/admin/ConnectBuyer";
 import { soldFollowUpMessage, firstPostMessage } from "@/components/admin/buyerMessages";
-import { FollowRow, SellerBlock, groupBySeller, ago } from "@/components/admin/followUps";
+import { FollowRow, SellerBlock, groupBySeller, ago, isUnchecked, UNCHECKED_DAYS } from "@/components/admin/followUps";
 import { useProductActions } from "@/components/admin/useProductActions";
-import { PageHeader, Skeleton, btn, fmtIQD, fmtPhone, useToast, waLink, IconCheck, IconWhatsApp } from "@/components/admin/ui";
+import { PageHeader, Skeleton, btn, fmtIQD, fmtPhone, useToast, waLink, IconCheck, IconChevron, IconWhatsApp } from "@/components/admin/ui";
 
 // Sellers who signed up but never posted, shown a few at a time, once they
 // have had this many days to post on their own.
 const NUDGE_PAGE = 10;
 const NUDGE_AFTER_DAYS = 7;
 
-function Group({ id, title, count, action, children }) {
+// `hint` explains the group; it stays folded behind a small ⓘ until tapped.
+function Group({ id, title, count, action, hint, children }) {
+  const [help, setHelp] = useState(false);
   return (
     <section id={id} className="mb-6 scroll-mt-20">
       <div className="flex items-center gap-2 mb-2">
         <h2 className="text-[14px] font-bold">{title}</h2>
         <span className="text-[12px] text-adm-fade tabular-nums">{count}</span>
+        {hint && (
+          <button type="button" onClick={() => setHelp((v) => !v)} aria-expanded={help} aria-label="What is this?"
+            className={`w-5 h-5 rounded-full border text-[11px] font-bold leading-none grid place-items-center ${help ? "bg-adm-ink text-adm-surface border-adm-ink" : "border-adm-line text-adm-fade"}`}>i</button>
+        )}
         {action && <div className="ms-auto">{action}</div>}
       </div>
+      {hint && help && <p className="text-[12.5px] text-adm-fade -mt-1 mb-2">{hint}</p>}
       {children}
     </section>
   );
@@ -57,6 +64,7 @@ export default function AdminTodoPage() {
       owing: new Set(sold.map((p) => p.sellerId)).size,
       earned: by("paid").reduce((s, p) => s + (p.profit ?? 0), 0),
       live: by("approved").length,
+      unchecked: all.filter(isUnchecked).length,
       // Buyer connected a few days ago and it is still live: did it sell?
       followUps: all.filter((p) => p.status === "approved" && p.followUpAt && p.followUpAt <= new Date().toISOString())
         .sort((a, b) => a.followUpAt.localeCompare(b.followUpAt)),
@@ -79,7 +87,9 @@ export default function AdminTodoPage() {
   const run = async (fn, done) => { try { await fn(); toast(done); } catch { toast("Could not save", "error"); } };
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
-  const tile = "rounded-2xl border border-adm-line bg-adm-surface px-3.5 py-3 text-start flex flex-col items-start gap-0.5 hover:border-adm-fade transition-colors min-w-0";
+  // A tile with nothing in it is greyed out and does nothing.
+  const tile = (n) => `rounded-2xl border border-adm-line px-3.5 py-3 text-start flex flex-col items-start gap-0.5 transition-colors min-w-0 ${
+    n ? "bg-adm-surface hover:border-adm-fade" : "bg-adm-sunk opacity-55 pointer-events-none"}`;
   return (
     <div>
       <PageHeader title="To do" sub={today}
@@ -87,22 +97,22 @@ export default function AdminTodoPage() {
           <button type="button" onClick={() => setReviewing(true)} className={`${btn("primary")} max-lg:hidden`}>Review {data.pending.length} new</button>
         )} />
 
-      <button type="button" onClick={() => setConnecting(true)} className={`${btn("primary")} w-full mb-3`}>
-        <IconWhatsApp className="w-4 h-4" /> Connect buyer
+      <button type="button" onClick={() => setConnecting(true)} className={`${btn("outline")} w-full mb-3`}>
+        <IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Connect buyer
       </button>
 
       <div className="grid grid-cols-3 gap-2 mb-2">
-        <button type="button" onClick={() => data.pending.length && setReviewing(true)} className={tile}>
+        <button type="button" disabled={!data.pending.length} onClick={() => setReviewing(true)} className={tile(data.pending.length)}>
           <span className="text-[10.5px] font-bold uppercase tracking-[0.05em] text-adm-fade max-w-full truncate">To review</span>
           <span className="text-[22px] font-bold text-st-pending tabular-nums">{data.pending.length}</span>
           <span className="text-[11.5px] text-adm-soft max-sm:hidden">New products waiting</span>
         </button>
-        <a href="#deletes" className={tile}>
+        <a href="#deletes" aria-disabled={!data.deletes.length} className={tile(data.deletes.length)}>
           <span className="text-[10.5px] font-bold uppercase tracking-[0.05em] text-adm-fade max-w-full truncate">To delete</span>
           <span className="text-[22px] font-bold text-st-delete tabular-nums">{data.deletes.length}</span>
           <span className="text-[11.5px] text-adm-soft max-sm:hidden">Sellers asking to remove</span>
         </a>
-        <Link to="/admin/fees" className={tile}>
+        <Link to="/admin/fees" aria-disabled={!data.owed} className={tile(data.owed)}>
           <span className="text-[10.5px] font-bold uppercase tracking-[0.05em] text-adm-fade max-w-full truncate">Fees owed</span>
           <span className="text-[22px] font-bold text-st-sold tabular-nums max-w-full truncate" dir="ltr">{fmtIQD(data.owed)}</span>
           <span className="text-[11.5px] text-adm-soft max-sm:hidden">IQD from {data.owing} seller{data.owing === 1 ? "" : "s"}</span>
@@ -137,8 +147,8 @@ export default function AdminTodoPage() {
       {!data.deletes.length && <span id="deletes" />}
 
       {data.followUps.length > 0 && (
-        <Group title="Ask seller: sold?" count={data.followUps.length}>
-          <p className="text-[12.5px] text-adm-fade -mt-1 mb-2">A buyer was connected 3+ days ago and it is still live. Sold opens it to set the sale price (one unit at a time for stocked items); Not yet closes it until you connect the next buyer. A seller's items are messaged together.</p>
+        <Group title="Ask seller: sold?" count={data.followUps.length}
+          hint="A buyer was connected 3+ days ago and it is still live. Sold opens it to set the sale price (one unit at a time for stocked items); Not yet closes it until you connect the next buyer. A seller's items are messaged together.">
           {groupBySeller(data.followUps).map((group) => (
             <SellerBlock key={group[0].sellerId} group={group} message={soldFollowUpMessage}>
               {(many) => group.map((p) => (
@@ -156,18 +166,32 @@ export default function AdminTodoPage() {
       )}
 
       {data.sold.length > 0 && (
-        <Group title="Sold, fee not collected" count={data.sold.length}
-          action={<Link to="/admin/fees" className={btn("outline", "sm")}>Collect by seller</Link>}>
-          <RowList>{data.sold.slice(0, 8).map((p) => <ProductRow key={p._id} product={p} onOpen={(x) => setOpenId(x._id)} />)}</RowList>
-          {data.sold.length > 8 && (
-            <Link to="/admin/products" search={{ tab: "sold" }} className="block text-center text-[12.5px] font-semibold text-adm-accent mt-2">See all {data.sold.length}</Link>
-          )}
-        </Group>
+        <Link to="/admin/fees" className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface px-3.5 py-3 mb-3 hover:border-adm-fade">
+          <span className="flex-1 min-w-0">
+            <span className="block text-[14px] font-bold">Sold, fee not collected</span>
+            <span className="block text-[12.5px] text-adm-soft">
+              {data.sold.length} sale{data.sold.length === 1 ? "" : "s"} · <b className="text-st-sold tabular-nums" dir="ltr">{fmtIQD(data.owed)} IQD</b> from {data.owing} seller{data.owing === 1 ? "" : "s"}
+            </span>
+          </span>
+          <span className="text-[12.5px] font-semibold text-adm-accent shrink-0">Collect</span>
+          <IconChevron className="w-4 h-4 text-adm-fade shrink-0 rtl:rotate-180" />
+        </Link>
       )}
+      {data.unchecked > 0 && (
+        <Link to="/admin/products" search={{ tab: "unchecked" }} className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface px-3.5 py-3 mb-6 hover:border-adm-fade">
+          <span className="flex-1 min-w-0">
+            <span className="block text-[14px] font-bold">Not checked</span>
+            <span className="block text-[12.5px] text-adm-soft">{data.unchecked} post{data.unchecked === 1 ? "" : "s"} live {UNCHECKED_DAYS}+ days without asking the seller</span>
+          </span>
+          <span className="text-[12.5px] font-semibold text-adm-accent shrink-0">Check</span>
+          <IconChevron className="w-4 h-4 text-adm-fade shrink-0 rtl:rotate-180" />
+        </Link>
+      )}
+      {data.sold.length > 0 && !data.unchecked && <div className="mb-6" />}
 
       {noPost.length > 0 && (
-        <Group title="New sellers: no post yet" count={noPost.length}>
-          <p className="text-[12.5px] text-adm-fade -mt-1 mb-2">Signed up {NUDGE_AFTER_DAYS}+ days ago and never posted. Send sends them how to post their first item; after that they leave this list for good.</p>
+        <Group title="New sellers: no post yet" count={noPost.length}
+          hint={`Signed up ${NUDGE_AFTER_DAYS}+ days ago and never posted. Send sends them how to post their first item; after that they leave this list for good.`}>
           <div className="rounded-2xl border border-adm-line bg-adm-surface divide-y divide-adm-line mb-2">
             {noPost.slice(0, nudgeShown).map((s) => (
               <div key={s._id} className="flex items-center gap-3 px-3 py-2.5">

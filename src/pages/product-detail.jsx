@@ -24,8 +24,27 @@ import { photoProps } from "@/lib/images";
 import { storyConditionLabel } from "@/lib/storyImage";
 import { priceInfo } from "@/convex/discount";
 import StoreIcon from "@/components/ui/StoreIcon";
+import BottomSheet from "@/components/ui/BottomSheet";
 
 const WHATSAPP = import.meta.env.VITE_WHATSAPP_NUMBER;
+
+// The buyer's own WhatsApp number goes into their message, so the admin can
+// connect them with the seller from one copy. Asked once, then remembered on
+// this device.
+const BUYER_PHONE_KEY = "dasty2-buyer-phone";
+const readBuyerPhone = () => { try { return localStorage.getItem(BUYER_PHONE_KEY) ?? ""; } catch { return ""; } };
+const saveBuyerPhone = (v) => { try { localStorage.setItem(BUYER_PHONE_KEY, v); } catch { /* private mode */ } };
+// "0750 123 4567", "+964 750…", "٠٧٥٠…" → "07501234567"; a foreign number keeps
+// its "+". Empty when it isn't a whole number yet.
+export function cleanBuyerPhone(raw) {
+  const t = String(raw ?? "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).trim();
+  const plus = t.startsWith("+") || t.startsWith("00");
+  let d = t.replace(/\D/g, "").replace(/^00/, "");
+  if (d.startsWith("964")) d = d.slice(3);
+  else if (plus) return d.length >= 8 && d.length <= 15 ? `+${d}` : "";
+  if (d.startsWith("7")) d = `0${d}`;
+  return /^07\d{9}$/.test(d) ? d : "";
+}
 
 // ── Local icons ────────────────────────────────────────────
 function StarIcon({ className = "w-3 h-3" }) {
@@ -230,7 +249,7 @@ function NotFoundState({ onBack }) {
 }
 
 // ── Sticky mobile CTA ─────────────────────────────────────
-function StickyMobileCTA({ price, original, percent, waLink, seq }) {
+function StickyMobileCTA({ price, original, percent, waLink, seq, onWhatsApp }) {
   return (
     <div className="sm:hidden fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none">
       <div className="pointer-events-auto mx-auto max-w-md surface-frost rounded-[1.75rem] border border-[var(--color-hairline)] shadow-[0_18px_44px_-20px_rgba(11,12,15,0.22)] p-2.5 flex items-center gap-3">
@@ -244,7 +263,7 @@ function StickyMobileCTA({ price, original, percent, waLink, seq }) {
             <PriceTag amount={price} original={original} percent={percent} size="lg" />
           </span>
         </div>
-        <WhatsAppButton href={waLink} size="md" className="shrink-0" />
+        <WhatsAppButton href={waLink} size="md" className="shrink-0" onClick={onWhatsApp} />
       </div>
     </div>
   );
@@ -302,6 +321,10 @@ export default function ProductDetailPage() {
   // Keep hooks unconditional while the query moves through loading/not-found.
   const [origin, setOrigin] = useState("https://dasty2mndalan.com");
   useEffect(() => { setOrigin(window.location.origin); }, []);
+  const [buyerPhone, setBuyerPhone] = useState("");
+  const [askPhone, setAskPhone] = useState(false);
+  const [typedPhone, setTypedPhone] = useState("");
+  useEffect(() => { setBuyerPhone(readBuyerPhone()); }, []);
 
 
   if (live === null) return <NotFoundState onBack={() => router.history.back()} />;
@@ -316,14 +339,25 @@ export default function ProductDetailPage() {
 
   const priceNow = priceInfo(product);
 
-  const waLink = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(
+  const linkFor = (phone) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(
     m.waMessage({
       seq: product.seq ?? "",
+      phone,
       title: product.title,
       price: formatAmount(priceNow.price) + " IQD",
       url: productUrl,
     })
   )}`;
+  const waLink = linkFor(buyerPhone);
+  // No number saved yet: ask for it before opening WhatsApp.
+  const onWhatsApp = (e) => {
+    if (buyerPhone) return;
+    e.preventDefault();
+    setTypedPhone("");
+    setAskPhone(true);
+  };
+  const typedClean = cleanBuyerPhone(typedPhone);
+  const typedLong = typedPhone.replace(/\D/g, "").length >= 10;
 
   const related = relatedPool
     ? [...relatedPool].sort(() => Math.random() - 0.5).slice(0, 10)
@@ -464,7 +498,7 @@ export default function ProductDetailPage() {
 
           {/* Desktop CTA */}
           <div className="hidden sm:block mt-6">
-            <WhatsAppButton href={waLink} size="lg" label={m.contactToBuy()} />
+            <WhatsAppButton href={waLink} size="lg" label={m.contactToBuy()} onClick={onWhatsApp} />
           </div>
         </div>
       </div>
@@ -477,7 +511,19 @@ export default function ProductDetailPage() {
         />
       )}
 
-      <StickyMobileCTA price={priceNow.price} original={priceNow.original} percent={priceNow.percent} waLink={waLink} seq={product.seq} />
+      <StickyMobileCTA price={priceNow.price} original={priceNow.original} percent={priceNow.percent} waLink={waLink} seq={product.seq} onWhatsApp={onWhatsApp} />
+
+      <BottomSheet open={askPhone} onClose={() => setAskPhone(false)} title={m.waPhoneTitle()}>
+        <div className="space-y-3 px-5 pt-1 pb-4">
+          <p className="text-[13.5px] text-[var(--color-ink-soft)] leading-relaxed">{m.waPhoneHint()}</p>
+          <input id="buyer-phone" type="tel" inputMode="tel" dir="ltr" autoComplete="tel" autoFocus
+            value={typedPhone} onChange={(e) => setTypedPhone(e.target.value)} placeholder="0750 123 4567"
+            className="w-full h-13 px-4 py-3 rounded-2xl border border-[var(--color-hairline)] bg-white text-[17px] tabular-nums text-start outline-none focus:border-[var(--color-jade-500)]" />
+          {typedLong && !typedClean && <p className="text-[12.5px] font-semibold text-red-600">{m.waPhoneInvalid()}</p>}
+          <WhatsAppButton href={typedClean ? linkFor(typedClean) : undefined} size="lg" label={m.waPhoneContinue()} disabled={!typedClean}
+            onClick={() => { saveBuyerPhone(typedClean); setBuyerPhone(typedClean); setAskPhone(false); }} />
+        </div>
+      </BottomSheet>
     </div>
   );
 }

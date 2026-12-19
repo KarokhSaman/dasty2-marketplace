@@ -17,6 +17,8 @@ export default function WhatsAppButton({
   label = "WhatsApp",
   iconClassName,
   className = "",
+  onClick,
+  disabled = false,
 }) {
   const s = SIZES[size] ?? SIZES.lg;
   return (
@@ -24,7 +26,9 @@ export default function WhatsAppButton({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex items-center justify-center font-bold bg-gradient-to-br from-[#1cc35a] to-[var(--color-jade-600)] hover:from-[var(--color-jade-500)] hover:to-[var(--color-jade-600)] text-white transition-all active:scale-[0.98] hover:scale-[1.01] ${s} ${className}`}
+      onClick={onClick}
+      aria-disabled={disabled || undefined}
+      className={`${disabled ? "opacity-50 pointer-events-none " : ""}inline-flex items-center justify-center font-bold bg-gradient-to-br from-[#1cc35a] to-[var(--color-jade-600)] hover:from-[var(--color-jade-500)] hover:to-[var(--color-jade-600)] text-white transition-all active:scale-[0.98] hover:scale-[1.01] ${s} ${className}`}
     >
       <WhatsAppIcon className={iconClassName ?? (size === "lg" ? "w-5 h-5 shrink-0" : "w-4 h-4 shrink-0")} />
       {label}

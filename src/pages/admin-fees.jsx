@@ -10,7 +10,7 @@ import WaText from "@/components/admin/WaText";
 import { photoProps } from "@/lib/images";
 import { useProductActions } from "@/components/admin/useProductActions";
 import {
-  PageHeader, Card, Avatar, Code, ConfirmBox, Empty, Skeleton, Panel, btn, fmtIQD, useToast, useCopy, waLink, fmtPhone,
+  PageHeader, Card, Avatar, Code, ConfirmBox, Empty, Skeleton, Panel, btn, fmtIQD, useToast, useCopy, waLink, waUsername, fmtPhone,
   IconWhatsApp, IconCopy, IconCheck, IconChevron, IconX,
 } from "@/components/admin/ui";
 
@@ -40,7 +40,7 @@ function SellerFees({ group, onOpen, onPaid }) {
       await actions.markFeesPaid(chosen);
       toast(`${group.name}: ${chosen.length} marked paid`);
       setPicked(new Set());
-      onPaid?.(group);
+      onPaid?.(group, chosen);
     } catch (err) {
       toast(errorMessage(err, "Could not mark them paid"), "error");
     } finally {
@@ -137,6 +137,39 @@ function SellerFees({ group, onOpen, onPaid }) {
   );
 }
 
+// One thank-you link that turns into "Sent" once tapped.
+function ThankLink({ phone, label, sub, sent, onSent }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="flex-1 min-w-0">
+        <bdi className="block text-[13px] font-semibold truncate">{label}</bdi>
+        {sub && <span className="block text-[11.5px] text-adm-soft truncate">{sub}</span>}
+      </span>
+      {sent ? (
+        <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-st-approved shrink-0"><IconCheck className="w-4 h-4" /> Sent</span>
+      ) : (
+        <a href={waLink(phone, thankYouMessage())} target="_blank" rel="noopener noreferrer" onClick={onSent} className={`${btn("wa", "sm")} shrink-0`}>
+          <IconWhatsApp className="w-4 h-4" /> Send thank-you
+        </a>
+      )}
+    </div>
+  );
+}
+
+// The buyer suggested for a paid sale: the last buyer connected to it who
+// left a phone number. The app doesn't know who actually bought it, so this
+// is the likeliest one; the sale's panel lists every connected buyer.
+function BuyerThanks({ item, sent, onSent }) {
+  const leads = useQuery(api.leads.listForProduct, { id: item._id });
+  const last = (leads ?? []).find((l) => l.buyerPhone && !waUsername(l.buyerPhone));
+  if (!last) return null;
+  return (
+    <div className="border-t border-adm-line pt-2"><ThankLink phone={last.buyerPhone} sent={sent} onSent={onSent}
+      label={<>Buyer <span dir="ltr" className="tabular-nums">{fmtPhone(last.buyerPhone)}</span></>}
+      sub={<>Last buyer{item.seq ? <> · <span dir="ltr">#{item.seq}</span></> : null}</>} /></div>
+  );
+}
+
 // Sold items whose service fee hasn't been collected yet, grouped by seller,
 // with a ready reminder for WhatsApp.
 export default function AdminFeesPage() {
@@ -144,8 +177,16 @@ export default function AdminFeesPage() {
   const [openId, setOpenId] = useState(null);
   // Sellers marked paid on this visit, for the thank-you message. Their card
   // may be gone (nothing left owing), so they get a strip of their own.
+  // Each keeps the sales just marked paid, to suggest each one's buyer too.
   const [justPaid, setJustPaid] = useState([]);
-  const addPaid = (g) => setJustPaid((list) => [{ id: g.id, name: g.name, phone: g.phone }, ...list.filter((x) => x.id !== g.id)]);
+  const [sent, setSent] = useState(() => new Set());
+  const markSent = (key) => setSent((s) => new Set(s).add(key));
+  const addPaid = (g, items) => setJustPaid((list) => {
+    const prev = list.find((x) => x.id === g.id);
+    const paid = items.map((p) => ({ _id: p._id, seq: p.seq, title: p.title }));
+    return [{ id: g.id, name: g.name, phone: g.phone, items: [...paid, ...(prev?.items ?? []).filter((p) => !paid.some((x) => x._id === p._id))] },
+      ...list.filter((x) => x.id !== g.id)];
+  });
   const dropPaid = (id) => setJustPaid((list) => list.filter((x) => x.id !== id));
 
   const groups = useMemo(() => {
@@ -170,20 +211,23 @@ export default function AdminFeesPage() {
     <div>
       <PageHeader title="Fees to collect" sub={groups.length ? `${fmtIQD(total)} IQD from ${groups.length} seller${groups.length === 1 ? "" : "s"}` : "Nothing owed right now"} />
       {justPaid.length > 0 && (
-        <Card className="p-3 mb-3 space-y-2">
+        <Card className="p-3 mb-3 space-y-3">
           <p className="text-[12.5px] font-semibold">Just paid: send a thank-you</p>
-          {justPaid.map((s) => (
-            <div key={s.id} className="flex items-center gap-2">
-              <span className="flex-1 min-w-0 text-[13px] truncate"><bdi>{s.name}</bdi></span>
-              {s.phone && (
-                <a href={waLink(s.phone, thankYouMessage())} target="_blank" rel="noopener noreferrer" onClick={() => dropPaid(s.id)} className={`${btn("wa", "sm")} shrink-0`}>
-                  <IconWhatsApp className="w-4 h-4" /> Send thank-you
-                </a>
-              )}
-              <button type="button" onClick={() => dropPaid(s.id)} aria-label="Skip" className={`${btn("ghost", "sm")} shrink-0`}><IconX className="w-4 h-4" /></button>
+          {justPaid.map((g) => (
+            <div key={g.id} className="rounded-xl bg-adm-sunk p-2.5 space-y-2">
+              <div className="flex items-start gap-2">
+                <div className="flex-1 min-w-0">
+                  {g.phone ? (
+                    <ThankLink phone={g.phone} sent={sent.has(g.id)} onSent={() => markSent(g.id)}
+                      label={g.name} sub="Seller" />
+                  ) : <bdi className="block text-[13px] font-semibold truncate">{g.name}</bdi>}
+                </div>
+                <button type="button" onClick={() => dropPaid(g.id)} aria-label="Done" className={`${btn("ghost", "sm")} shrink-0`}><IconX className="w-4 h-4" /></button>
+              </div>
+              {g.items.map((p) => <BuyerThanks key={p._id} item={p} sent={sent.has(p._id)} onSent={() => markSent(p._id)} />)}
             </div>
           ))}
-          <p className="text-[11.5px] text-adm-fade">To thank the buyer too, open the sale: its Thank-you message has a button per buyer.</p>
+          <p className="text-[11.5px] text-adm-fade">The buyer shown is the last one connected for that sale. If someone else bought it, open the sale: it lists every connected buyer.</p>
         </Card>
       )}
       {groups.length === 0 ? (
