@@ -25,7 +25,11 @@
   "contactToBuy": "Contact to Buy on WhatsApp",
   "back": "Back",
   "notFound": "Product not found",
-  "waMessage": "Hi, I'm interested in:\nProduct Code: {seq}\n{title} — {price}\n{url}",
+  "waMessage": "Hi, I'm interested in:\nProduct Code: {seq}\nMy WhatsApp: {phone}\n{title} — {price}\n{url}",
+  "waPhoneTitle": "Your WhatsApp number",
+  "waPhoneHint": "So we can connect you with the seller. You only enter it once.",
+  "waPhoneInvalid": "That number isn't complete, e.g. 0750 123 4567",
+  "waPhoneContinue": "Continue to WhatsApp",
   "productCode": "Product Code",
   "footerText": "Baby Products Marketplace, Kurdistan, Iraq",
 

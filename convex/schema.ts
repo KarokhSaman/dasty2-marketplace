@@ -126,6 +126,9 @@ export default defineSchema({
     // When the admin sent the "how to post your first item" WhatsApp message
     // to a seller who signed up but never posted. Set once: never asked again.
     firstPostNudgedAt: v.optional(v.string()),
+    // Set by the admin when this number has no WhatsApp (old SMS sign-ups),
+    // so buyers can't reach the seller there and the admin calls instead.
+    noWhatsapp: v.optional(v.boolean()),
   })
     .index("by_role", ["role"])
     .index("by_role_and_isActive", ["role", "isActive"])

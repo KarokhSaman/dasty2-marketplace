@@ -6,7 +6,20 @@ import * as m from "@/paraglide/messages";
 import SellerPanel, { feeDeal } from "@/components/admin/SellerPanel";
 import ProductPanel from "@/components/admin/ProductPanel";
 import { RowList } from "@/components/admin/ProductRow";
-import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, Empty, Skeleton, fmtIQD, useCopy, ltrPhone, fmtPhone, IconWhatsApp } from "@/components/admin/ui";
+import CustomSelect from "@/components/ui/CustomSelect";
+import { ago } from "@/components/admin/followUps";
+import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, Empty, Skeleton, fmtPhone, waLink, IconWhatsApp } from "@/components/admin/ui";
+
+const SORTS = [
+  { value: "newest", label: "Newest" },
+  { value: "live", label: "Most live" },
+  { value: "sold", label: "Most sold" },
+];
+const joined = (iso) => {
+  if (!iso) return "";
+  const d = ago(iso);
+  return d < 1 ? "joined today" : `joined ${d}d`;
+};
 
 export default function AdminSellersPage() {
   const search = useSearch({ strict: false }) ?? {};
@@ -15,9 +28,9 @@ export default function AdminSellersPage() {
   const stores = useQuery(api.stores.listAll);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("newest");
   const [openId, setOpenId] = useState(search.seller ?? null);
   const [productId, setProductId] = useState(null);
-  const copy = useCopy();
 
   const rows = useMemo(() => {
     if (!sellers || !products || !stores) return [];
@@ -44,16 +57,18 @@ export default function AdminSellersPage() {
     stores: rows.filter((s) => s.hasStore).length,
     custom: rows.filter((s) => s.feeMode && s.feeMode !== "default").length,
     off: rows.filter((s) => !s.isActive).length,
+    noWa: rows.filter((s) => s.noWhatsapp).length,
   }), [rows]);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return rows.filter((s) =>
       (filter === "all" || (filter === "owes" && s.owes > 0) || (filter === "empty" && s.total === 0) || (filter === "stores" && s.hasStore) ||
-        (filter === "custom" && s.feeMode && s.feeMode !== "default") || (filter === "off" && !s.isActive)) &&
+        (filter === "custom" && s.feeMode && s.feeMode !== "default") || (filter === "off" && !s.isActive) || (filter === "noWa" && s.noWhatsapp)) &&
       (!needle || [s.name, s.phone, s.email, s.city].some((v) => (v ?? "").toLowerCase().includes(needle))))
-      .sort((a, b) => (filter === "owes" ? b.owes - a.owes : 0));
-  }, [rows, q, filter]);
+      // rows come newest first; a stable sort keeps that order among ties
+      .sort((a, b) => (sort === "live" ? b.live - a.live : sort === "sold" ? b.sold - a.sold : 0));
+  }, [rows, q, filter, sort]);
 
   if (!sellers || !products || !stores) return <Skeleton rows={6} />;
   const open = rows.find((s) => s._id === openId) ?? null;
@@ -63,7 +78,10 @@ export default function AdminSellersPage() {
     <div>
       <PageHeader title={m.adminSellers()} sub={`${rows.length} sellers · ${rows.length - counts.off} active`} />
       <div className="space-y-2.5 mb-3">
-        <SearchBox value={q} onChange={setQ} placeholder="Search name, phone or city" />
+        <div className="grid grid-cols-[minmax(0,1fr)_132px] lg:grid-cols-[minmax(0,1fr)_180px] gap-2">
+          <SearchBox value={q} onChange={setQ} placeholder="Search name, phone or city" />
+          <CustomSelect value={sort} onChange={setSort} options={SORTS} />
+        </div>
         <FilterChips value={filter} onChange={setFilter} options={[
           { value: "all", label: m.adminAllStatus(), count: counts.all },
           { value: "owes", label: "Owes fees", count: counts.owes },
@@ -71,6 +89,7 @@ export default function AdminSellersPage() {
           { value: "empty", label: "No products", count: counts.empty },
           { value: "stores", label: m.storesFilter(), count: counts.stores },
           { value: "custom", label: "Custom fee", count: counts.custom },
+          { value: "noWa", label: "No WhatsApp", count: counts.noWa },
           { value: "off", label: m.adminInactive(), count: counts.off },
         ]} />
       </div>
@@ -86,29 +105,28 @@ export default function AdminSellersPage() {
                 <span className="text-[14.5px] font-semibold truncate">{s.name || "Unnamed"}</span>
                 {s.hasStore && <StoreTag />}
                 {s.feeMode && s.feeMode !== "default" && <span className="h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-pending-bg text-st-pending inline-flex items-center">{feeDeal(s)}</span>}
+                {s.noWhatsapp && <span className="h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-delete-bg text-st-delete inline-flex items-center">No WhatsApp</span>}
                 {!s.isActive && <span className="h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-rejected-bg text-st-rejected inline-flex items-center">{m.adminInactive()}</span>}
               </div>
               <p className="text-[12px] text-adm-fade mt-0.5 truncate"><span dir="ltr" className="tabular-nums">{fmtPhone(s.phone)}</span>{s.city ? ` · ${s.city}` : ""}</p>
-              <p className="text-[11.5px] text-adm-soft mt-1 flex gap-3">
+              <p className="text-[11.5px] text-adm-soft mt-1 flex gap-3 whitespace-nowrap">
                 <span><b className="text-adm-ink tabular-nums">{s.live}</b> live</span>
                 <span><b className="text-adm-ink tabular-nums">{s.waiting}</b> waiting</span>
                 <span><b className="text-adm-ink tabular-nums">{s.sold}</b> sold</span>
+                {s.registeredAt && <span className="text-adm-fade">{joined(s.registeredAt)}</span>}
               </p>
             </div>
-            <div className="text-end shrink-0">
-              {s.owes ? (
-                <>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.05em] text-adm-fade">Owes</p>
-                  <p className="text-[15px] font-bold text-st-sold tabular-nums" dir="ltr">{fmtIQD(s.owes)}</p>
-                </>
-              ) : (
-                <button type="button" aria-label={`Copy ${s.phone}`}
-                  onClick={(e) => { e.stopPropagation(); copy(ltrPhone(s.phone), "Number copied"); }}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-adm-line bg-adm-surface text-[12.5px] font-semibold text-adm-ink active:bg-adm-sunk">
-                  <IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Copy
-                </button>
-              )}
-            </div>
+            {s.phone && (s.noWhatsapp ? (
+              <a href={`tel:${s.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`Call ${s.name}`}
+                className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full border border-adm-line bg-adm-surface text-[12.5px] font-semibold text-adm-ink active:bg-adm-sunk">
+                Call
+              </a>
+            ) : (
+              <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`WhatsApp ${s.name}`}
+                className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-adm-line bg-adm-surface text-[12.5px] font-semibold text-adm-ink active:bg-adm-sunk">
+                <IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Chat
+              </a>
+            ))}
           </div>
         ))}
       </RowList>

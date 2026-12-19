@@ -38,6 +38,7 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
   const setFeeArrangement = useMutation(api.users.setFeeArrangement);
   const createLog = useMutation(api.adminLogs.create);
   const adminSetPhone = useMutation(api.users.adminSetPhone);
+  const setNoWhatsapp = useMutation(api.users.adminSetNoWhatsapp);
   const toast = useToast();
   const copy = useCopy();
 
@@ -96,7 +97,11 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
 
       {s.phone && (
         <div className="grid grid-cols-2 gap-2">
-          <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" className={btn("wa", "lg")}><IconWhatsApp className="w-[18px] h-[18px]" /> WhatsApp</a>
+          {s.noWhatsapp ? (
+            <a href={`tel:${s.phone}`} className={btn("dark", "lg")}>Call</a>
+          ) : (
+            <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" className={btn("wa", "lg")}><IconWhatsApp className="w-[18px] h-[18px]" /> WhatsApp</a>
+          )}
           <button type="button" onClick={() => copy(ltrPhone(s.phone), "Number copied")} className={btn("outline", "lg")}><IconCopy className="w-[18px] h-[18px]" /> {m.copyNumber()}</button>
         </div>
       )}
@@ -178,6 +183,14 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
             </div>
           </div>
         )}
+        <div className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface p-3.5">
+          <div className="flex-1 min-w-0">
+            <p className="text-[14px] font-semibold">No WhatsApp on this number</p>
+            <p className="text-[12px] text-adm-fade">Tags them on Sellers so you call instead. Change number fixes it for good.</p>
+          </div>
+          <Switch checked={!!s.noWhatsapp} label="No WhatsApp" disabled={busy}
+            onChange={(v) => run(() => setNoWhatsapp({ id: s._id, value: v }), v ? "Marked: no WhatsApp" : "Marked: has WhatsApp")} />
+        </div>
         <div className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface p-3.5">
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold">{s.isActive ? m.adminActive() : m.adminInactive()}</p>

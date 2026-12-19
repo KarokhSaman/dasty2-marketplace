@@ -38,6 +38,8 @@ export const ACTIONS = {
   fee_receipt_admin_uploaded: ["Payment receipt added by admin", "green"],
   seller_fee_changed: ["Fee deal changed", "amber"],
   seller_phone_changed: ["Seller number changed", "blue"],
+  seller_no_whatsapp: ["Marked: no WhatsApp", "blue"],
+  seller_has_whatsapp: ["Marked: has WhatsApp", "blue"],
   phone_updated: ["Seller changed their number", "blue"],
   seller_promoted_to_admin: ["Made admin", "accent"],
   admin_demoted_to_seller: ["Made seller", "grey"],

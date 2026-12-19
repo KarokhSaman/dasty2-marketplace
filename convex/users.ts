@@ -322,6 +322,28 @@ export const adminSetPhone = mutation({
   },
 });
 
+// Marks a seller's number as having no WhatsApp (or clears it), shown as a
+// tag on the Sellers page so the admin calls them instead.
+export const adminSetNoWhatsapp = mutation({
+  args: { id: v.id("users"), value: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { id, value }) => {
+    const { user } = await requireAdmin(ctx);
+    const seller = await ctx.db.get(id);
+    if (!seller || seller.role !== "seller") throw new ConvexError("Seller not found");
+    if (!!seller.noWhatsapp === value) return null;
+    await ctx.db.patch(id, { noWhatsapp: value || undefined });
+    await ctx.db.insert("adminLogs", {
+      adminName: user!.name,
+      action: value ? "seller_no_whatsapp" : "seller_has_whatsapp",
+      sellerName: seller.name,
+      notes: seller.phone,
+      createdAt: new Date().toISOString(),
+    });
+    return null;
+  },
+});
+
 // A seller's new number, saved only by authActions.verifyOtpForPhoneChange
 // after the code sent to that number checks out. Internal so a browser can't
 // put an unverified number (or someone else's) on its account.
