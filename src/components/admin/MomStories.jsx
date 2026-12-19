@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { buildInfoStorySlides, hasLastSlide, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
 import { shareStoryFiles } from "@/lib/storyImage";
-import { Card, PageHeader, Segmented, btn, inputCls, labelCls, useToast, IconCheck, IconRotate, IconTrash } from "@/components/admin/ui";
+import { fold, matchProducts } from "@/lib/momProductMatch";
+import { Card, PageHeader, SearchBox, Segmented, Switch, btn, inputCls, labelCls, useCopy, useToast, IconCheck, IconCopy, IconRotate, IconTrash } from "@/components/admin/ui";
 
 // Admin → Stories → For Moms: the weekly "هەینیی دایکان" info story. Claude
 // suggests topics (searching the web), the admin picks one (or Refresh for
@@ -32,6 +33,8 @@ const TRUE_FALSE = [
   { value: false, label: "False · هەڵە" },
 ];
 const SAVED_KEY = "mndallan-mom-suggestions";
+// product slides after the tips: few, so it stays an info story
+const MAX_PRODUCTS = 3;
 
 const errorText = (err, fallback) => (err instanceof ConvexError && typeof err.data === "string" ? err.data : fallback);
 
@@ -67,8 +70,9 @@ const lastOf = (d) => ({
   recap: lines(d.recap),
 });
 
-export default function MomStories() {
+export default function MomStories({ products = [], Row, productLink, makeProductStory }) {
   const toast = useToast();
+  const copy = useCopy();
   const suggest = useAction(api.momStoriesAi.suggestTopics);
   const write = useAction(api.momStoriesAi.writeStory);
   const save = useMutation(api.momStories.save);
@@ -87,6 +91,24 @@ export default function MomStories() {
   const [slides, setSlides] = useState(null);
   const [making, setMaking] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // products to add after the tips
+  const [chosen, setChosen] = useState([]);
+  const [find, setFind] = useState("");
+  const [withPrice, setWithPrice] = useState(false);
+  const [copiedIds, setCopiedIds] = useState([]);
+
+  // Products that fit the story, matched on its words here on the phone (free).
+  const storyText = draft ? [draft.topic, draft.title, draft.intro, draft.points].join("\n") : "";
+  const matches = useMemo(() => (storyText ? matchProducts(products, storyText) : []), [products, storyText]);
+  const found = useMemo(() => {
+    const q = fold(find.trim());
+    if (!q) return [];
+    return products.filter((p) => fold(p.title).includes(q) || (p.seq ?? "").includes(q)).slice(0, 8);
+  }, [products, find]);
+  const chosenProducts = chosen.map((id) => products.find((p) => p._id === id)).filter(Boolean);
+  const toggleProduct = (id) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  // a new draft starts with no products ticked
+  const openDraft = (d) => { setChosen([]); setFind(""); setDraft(d); };
 
   // this week's story: one made since Saturday (the day after last Friday)
   const weekStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return d.getTime(); })();
@@ -117,7 +139,7 @@ export default function MomStories() {
     setWriting(topic);
     try {
       const s = await write({ topic });
-      setDraft(toDraft({ ...s, topic, lastSlide: "end" }, { colour: ((recent?.[0]?.colour ?? -1) + 1) % COLOURS.length }));
+      openDraft(toDraft({ ...s, topic, lastSlide: "end" }, { colour: ((recent?.[0]?.colour ?? -1) + 1) % COLOURS.length }));
       window.scrollTo(0, 0);
     } catch (err) {
       toast(errorText(err, "Could not write the story"), "error");
@@ -134,17 +156,26 @@ export default function MomStories() {
     setMaking(true);
     try {
       const end = draft.lastSlide === "end";
-      const blobs = await buildInfoStorySlides({ title: draft.title, intro: draft.intro, points: pts, last: lastOf(draft), colour: draft.colour, extraPages: end ? 1 : 0 });
+      const blobs = (await buildInfoStorySlides({ title: draft.title, intro: draft.intro, points: pts, last: lastOf(draft), colour: draft.colour, extraPages: end ? 1 : 0 })).map((blob) => ({ blob }));
+      // the ticked products, in the usual product story design, after the tips
+      // and before the closing slide (a sticker slide, or the end card below)
+      const closing = hasLastSlide(lastOf(draft)) ? blobs.splice(-1) : [];
+      for (const [i, p] of chosenProducts.entries()) {
+        const blob = await makeProductStory(p, i, !withPrice);
+        if (blob) blobs.push({ blob, product: p });
+      }
+      blobs.push(...closing);
       if (end) {
         // the reels' end card, drawn by the reel code (loaded only when needed)
         const { buildEndCardImage } = await import("@/lib/reelVideo");
-        blobs.push(await buildEndCardImage(draft.endLine.trim() || END_LINE));
+        blobs.push({ blob: await buildEndCardImage(draft.endLine.trim() || END_LINE) });
       }
       const day = new Date().toISOString().slice(0, 10);
-      const made = blobs.map((b, i) => {
-        const file = new File([b], `mndallan-moms-${day}-${i + 1}.png`, { type: "image/png" });
-        return { file, url: URL.createObjectURL(file) };
+      const made = blobs.map(({ blob, product }, i) => {
+        const file = new File([blob], `mndallan-moms-${day}-${i + 1}.png`, { type: "image/png" });
+        return { file, url: URL.createObjectURL(file), product };
       });
+      setCopiedIds([]);
       if (!draft.savedId) {
         const id = await save({
           topic: draft.topic || draft.title, title: draft.title, intro: draft.intro, points: pts, colour: draft.colour,
@@ -180,11 +211,21 @@ export default function MomStories() {
           {hasLastSlide(lastOf(draft)) && draft.lastSlide === "quiz" && <> 3. On the last one, add a <b>Quiz</b> sticker on the dashed space: question <b dir="rtl">ڕاستە یان هەڵە؟</b>, answers <b dir="rtl">ڕاستە</b> and <b dir="rtl">هەڵە</b>, and mark <b dir="rtl">{draft.quizTrue ? "ڕاستە" : "هەڵە"}</b> as correct.</>}
           {hasLastSlide(lastOf(draft)) && draft.lastSlide === "poll" && <> 3. On the last one, add a <b>Poll</b> sticker on the dashed space.</>}
           {hasLastSlide(lastOf(draft)) && draft.lastSlide === "ask" && <> 3. On the last one, add a <b>Questions</b> sticker on the dashed space. Answers you get are ideas for next Fridays.</>}
+          {slides.some((s) => s.product) && <> On each product slide, add a <b>Link</b> sticker with the link copied below it.</>}
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-24">
           {slides.map((s, i) => (
             <div key={s.url} className="rounded-2xl border border-adm-line bg-adm-surface p-1.5">
               <img src={s.url} alt={`Slide ${i + 1}`} className="w-full aspect-[9/16] rounded-xl object-cover bg-adm-sunk" />
+              {s.product && (() => {
+                const copied = copiedIds.includes(s.product._id);
+                return (
+                  <button type="button" className={`${btn(copied ? "approve" : "outline", "sm")} w-full mt-1.5`}
+                    onClick={async () => { await copy(productLink(s.product), `Link for #${s.product.seq} copied`); setCopiedIds((c) => [...c, s.product._id]); }}>
+                    {copied ? <IconCheck className="w-3.5 h-3.5" /> : <IconCopy className="w-3.5 h-3.5" />} {copied ? "Link copied" : "Copy link"}
+                  </button>
+                );
+              })()}
             </div>
           ))}
         </div>
@@ -262,9 +303,39 @@ export default function MomStories() {
             <Segmented options={COLOURS} value={draft.colour} onChange={(colour) => setDraft((d) => ({ ...d, colour }))} />
           </div>
         </Card>
+
+        <Card className="p-3.5 mt-3">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="text-[14px] font-bold text-adm-ink">Products after the tips</span>
+            <span className="text-[12px] font-semibold text-adm-fade">{chosen.length}/{MAX_PRODUCTS}</span>
+          </div>
+          <p className="text-[12px] text-adm-soft mb-3">
+            {matches.length ? "These fit the tips' words. Tick up to 3, or none." : "Nothing on the site fits these tips. Search below, or post without products."}
+          </p>
+          {[...chosenProducts.filter((p) => !matches.includes(p)), ...matches].map((p) => (
+            <Row key={p._id} product={p} picked={chosen.includes(p._id)} onToggle={() => toggleProduct(p._id)}
+              disabled={!chosen.includes(p._id) && chosen.length >= MAX_PRODUCTS} />
+          ))}
+          <div className="mt-3">
+            <SearchBox value={find} onChange={setFind} placeholder="Find another product by name or code" />
+          </div>
+          {find.trim() && (
+            <div className="mt-2">
+              {found.length ? found.filter((p) => !matches.includes(p) && !chosen.includes(p._id)).map((p) => (
+                <Row key={p._id} product={p} picked={false} onToggle={() => toggleProduct(p._id)} disabled={chosen.length >= MAX_PRODUCTS} />
+              )) : <p className="text-[12px] text-adm-fade px-1">No product found</p>}
+            </div>
+          )}
+          {chosen.length > 0 && (
+            <label className="flex items-center justify-between gap-2 mt-3 text-[13px] font-semibold text-adm-ink">
+              Price on product slides
+              <Switch checked={withPrice} onChange={setWithPrice} label="Price on product slides" />
+            </label>
+          )}
+        </Card>
         <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 py-3">
           <button type="button" onClick={makeSlides} disabled={making} className={`${btn("primary", "lg")} w-full max-w-[760px]`}>
-            {making ? <><Spinner /> Making…</> : `Make ${1 + Math.ceil(points(draft).length / 4) + (hasLastSlide(lastOf(draft)) || draft.lastSlide === "end" ? 1 : 0)} slides`}
+            {making ? <><Spinner /> Making…</> : `Make ${1 + Math.ceil(points(draft).length / 4) + chosenProducts.length + (hasLastSlide(lastOf(draft)) || draft.lastSlide === "end" ? 1 : 0)} slides`}
           </button>
         </div>
       </div>
@@ -313,7 +384,7 @@ export default function MomStories() {
             {writing && writing === ownTopic.trim() ? <Spinner /> : "Write"}
           </button>
         </div>
-        <button type="button" onClick={() => setDraft({ ...emptyDraft })} className={`${btn("ghost", "sm")} mt-2`}>Write it all myself</button>
+        <button type="button" onClick={() => openDraft({ ...emptyDraft })} className={`${btn("ghost", "sm")} mt-2`}>Write it all myself</button>
       </Card>
 
       {recent?.length > 0 && (
@@ -323,7 +394,7 @@ export default function MomStories() {
             <div key={r._id} className="flex items-center gap-2 rounded-2xl border border-adm-line bg-adm-surface p-2.5 mb-2">
               <span className="w-3 h-8 rounded-full shrink-0" style={{ background: INFO_STORY_COLOURS[r.colour]?.[0] }} />
               <button type="button" className="flex-1 min-w-0 text-start" disabled={busy}
-                onClick={() => setDraft(toDraft(r, { colour: r.colour, savedId: r._id }))}>
+                onClick={() => openDraft(toDraft(r, { colour: r.colour, savedId: r._id }))}>
                 <span dir="rtl" lang="ckb" className="block text-[13.5px] font-semibold truncate">{r.title}</span>
                 <span className="block text-[11.5px] text-adm-fade">{new Date(r._creationTime).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · {r.madeBy}</span>
               </button>

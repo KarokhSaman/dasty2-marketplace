@@ -313,9 +313,10 @@ export default function AdminStoriesPage() {
   if (mode === "moms") {
     return (
       <div className="max-w-[760px]">
-        <PageHeader title="Stories" sub="The weekly هەینیی دایکان story: tips for mothers, no products" />
+        <PageHeader title="Stories" sub="The weekly هەینیی دایکان story: tips for mothers, then related products if you like" />
         <Segmented options={MODES} value={mode} onChange={setMode} className="mb-3" />
-        <MomStories />
+        <MomStories products={live} Row={PickRow} productLink={productLink}
+          makeProductStory={(p, i, noPrice) => buildStoryImage({ ...storyFor(p, noPrice), theme: i })} />
       </div>
     );
   }
