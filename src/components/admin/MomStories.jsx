@@ -16,8 +16,11 @@ const COLOURS = [
   { value: 1, label: "Teal" },
   { value: 2, label: "Navy" },
 ];
-// The last slide: quiz by default; every kind's text is written at once so switching is free.
+// The last slide: the reels' end card by default; the sticker kinds' text is
+// written at once too, so switching is free.
+const END_LINE = "هەموو هەینییەک لەگەڵتانین";
 const LAST_SLIDES = [
+  { value: "end", label: "End card" },
   { value: "quiz", label: "Quiz" },
   { value: "poll", label: "Poll" },
   { value: "ask", label: "Ask us" },
@@ -36,7 +39,7 @@ function Spinner() {
   return <span className="w-4 h-4 shrink-0 border-2 border-current/30 border-t-current rounded-full animate-spin" />;
 }
 
-const emptyDraft = { topic: "", title: "", intro: "", points: "", lastSlide: "quiz", question: "", quizStatement: "", quizTrue: true, ask: "", recap: "", colour: 0 };
+const emptyDraft = { topic: "", title: "", intro: "", points: "", lastSlide: "end", question: "", quizStatement: "", quizTrue: true, ask: "", recap: "", endLine: END_LINE, colour: 0 };
 
 // A saved story (or a freshly written one) as the edit form's fields.
 const toDraft = (s, extra) => ({
@@ -51,6 +54,7 @@ const toDraft = (s, extra) => ({
   quizTrue: s.quiz?.isTrue ?? true,
   ask: s.ask ?? "",
   recap: (s.recap ?? []).join("\n"),
+  endLine: s.endLine || END_LINE,
   ...extra,
 });
 
@@ -108,7 +112,7 @@ export default function MomStories() {
     setWriting(topic);
     try {
       const s = await write({ topic });
-      setDraft(toDraft({ ...s, topic, lastSlide: "quiz" }, { colour: ((recent?.[0]?.colour ?? -1) + 1) % COLOURS.length }));
+      setDraft(toDraft({ ...s, topic, lastSlide: "end" }, { colour: ((recent?.[0]?.colour ?? -1) + 1) % COLOURS.length }));
       window.scrollTo(0, 0);
     } catch (err) {
       toast(errorText(err, "Could not write the story"), "error");
@@ -124,7 +128,13 @@ export default function MomStories() {
     if (!draft.title.trim() || !pts.length) { toast("Add a title and at least one point", "error"); return; }
     setMaking(true);
     try {
-      const blobs = await buildInfoStorySlides({ title: draft.title, intro: draft.intro, points: pts, last: lastOf(draft), colour: draft.colour });
+      const end = draft.lastSlide === "end";
+      const blobs = await buildInfoStorySlides({ title: draft.title, intro: draft.intro, points: pts, last: lastOf(draft), colour: draft.colour, extraPages: end ? 1 : 0 });
+      if (end) {
+        // the reels' end card, drawn by the reel code (loaded only when needed)
+        const { buildEndCardImage } = await import("@/lib/reelVideo");
+        blobs.push(await buildEndCardImage(draft.endLine.trim() || END_LINE));
+      }
       const day = new Date().toISOString().slice(0, 10);
       const made = blobs.map((b, i) => {
         const file = new File([b], `mndallan-moms-${day}-${i + 1}.png`, { type: "image/png" });
@@ -134,7 +144,7 @@ export default function MomStories() {
         const id = await save({
           topic: draft.topic || draft.title, title: draft.title, intro: draft.intro, points: pts, colour: draft.colour,
           lastSlide: draft.lastSlide, question: draft.question, quiz: { statement: draft.quizStatement, isTrue: draft.quizTrue },
-          ask: draft.ask, recap: lines(draft.recap),
+          ask: draft.ask, recap: lines(draft.recap), endLine: draft.endLine,
         });
         setDraft((d) => ({ ...d, savedId: id }));
       }
@@ -205,6 +215,12 @@ export default function MomStories() {
           <div>
             <span className={labelCls}>Last slide</span>
             <Segmented options={LAST_SLIDES} value={draft.lastSlide} onChange={(lastSlide) => setDraft((d) => ({ ...d, lastSlide, savedId: undefined }))} size="sm" className="mb-2" />
+            {draft.lastSlide === "end" && (
+              <>
+                <label className={labelCls} htmlFor="ms-end">Line on the end card · as on the reels</label>
+                <input id="ms-end" dir="rtl" lang="ckb" className={inputCls} value={draft.endLine} onChange={set("endLine")} />
+              </>
+            )}
             {draft.lastSlide === "quiz" && (
               <>
                 <label className={labelCls} htmlFor="ms-quiz">True or false statement · for the Quiz sticker</label>
@@ -243,7 +259,7 @@ export default function MomStories() {
         </Card>
         <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 py-3">
           <button type="button" onClick={makeSlides} disabled={making} className={`${btn("primary", "lg")} w-full max-w-[760px]`}>
-            {making ? <><Spinner /> Making…</> : `Make ${1 + Math.ceil(points(draft).length / 4) + (hasLastSlide(lastOf(draft)) ? 1 : 0)} slides`}
+            {making ? <><Spinner /> Making…</> : `Make ${1 + Math.ceil(points(draft).length / 4) + (hasLastSlide(lastOf(draft)) || draft.lastSlide === "end" ? 1 : 0)} slides`}
           </button>
         </div>
       </div>

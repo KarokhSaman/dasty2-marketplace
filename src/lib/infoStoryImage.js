@@ -253,7 +253,7 @@ const STICKER_BADGE = { quiz: "ڕاستە یان هەڵە؟", poll: null, ask: "
 
 // Whether `last` has the text its slide needs.
 export function hasLastSlide(last) {
-  if (!last || last.kind === "none") return false;
+  if (!last || last.kind === "none" || last.kind === "end") return false;
   if (last.kind === "save") return (last.recap ?? []).some((r) => r.trim());
   return !!last.text?.trim();
 }
@@ -269,9 +269,10 @@ export function hasLastSlide(last) {
  *                               text (the quiz statement, poll question or ask line), recap (for "save") }
  * @param {number}   [p.colour]  0 wine, 1 teal, 2 navy
  * @param {string}   [p.series]  the series badge (default "هەینیی دایکان")
+ * @param {number}   [p.extraPages] slides that follow these (e.g. the end card), counted in the page dots
  * @returns {Promise<Blob[]>}
  */
-export async function buildInfoStorySlides({ title, intro, points = [], last = { kind: "none" }, colour = 0, series = INFO_SERIES_NAME }) {
+export async function buildInfoStorySlides({ title, intro, points = [], last = { kind: "none" }, colour = 0, series = INFO_SERIES_NAME, extraPages = 0 }) {
   const drawingUrls = CATEGORY_CONFIG.filter((c) => c.value !== "all").map((c) => c.img);
   const [storyOk, spotOk, ...drawingImgs] = await Promise.all([
     loadStoryFonts(),
@@ -311,7 +312,7 @@ export async function buildInfoStorySlides({ title, intro, points = [], last = {
     else if (s.kind === "points") drawPoints(ctx, { title, points: s.pts, start: s.start, family, pageFamily });
     else if (last.kind === "save") drawRecap(ctx, { title, recap: last.recap.map((r) => r.trim()).filter(Boolean), family, pageFamily });
     else drawSticker(ctx, { badge: STICKER_BADGE[last.kind], text: last.text.trim(), family });
-    drawPageMark(ctx, { page: i, pages: slides.length, pageFamily });
+    drawPageMark(ctx, { page: i, pages: slides.length + extraPages, pageFamily });
     return canvas;
   };
 

@@ -221,10 +221,11 @@ export default defineSchema({
     colour:   v.number(),
     madeBy:   v.string(),
     // which last slide was used, and its text (older rows had only `question`, a poll)
-    lastSlide: v.optional(v.union(v.literal("quiz"), v.literal("poll"), v.literal("ask"), v.literal("save"), v.literal("none"))),
+    lastSlide: v.optional(v.union(v.literal("end"), v.literal("quiz"), v.literal("poll"), v.literal("ask"), v.literal("save"), v.literal("none"))),
     quiz:      v.optional(v.object({ statement: v.string(), isTrue: v.boolean() })),
     ask:       v.optional(v.string()),
     recap:     v.optional(v.array(v.string())),
+    endLine:   v.optional(v.string()),
   }),
 
   notifications: defineTable({

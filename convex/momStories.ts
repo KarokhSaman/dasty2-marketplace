@@ -40,10 +40,11 @@ export const save = mutation({
     points: v.array(v.string()),
     question: v.string(),
     colour: v.number(),
-    lastSlide: v.union(v.literal("quiz"), v.literal("poll"), v.literal("ask"), v.literal("save"), v.literal("none")),
+    lastSlide: v.union(v.literal("end"), v.literal("quiz"), v.literal("poll"), v.literal("ask"), v.literal("save"), v.literal("none")),
     quiz: v.object({ statement: v.string(), isTrue: v.boolean() }),
     ask: v.string(),
     recap: v.array(v.string()),
+    endLine: v.string(),
   },
   handler: async (ctx, a) => {
     const { user } = await requireAdmin(ctx);
@@ -61,6 +62,7 @@ export const save = mutation({
       quiz: { statement: clip(a.quiz.statement), isTrue: a.quiz.isTrue },
       ask: clip(a.ask),
       recap: a.recap.map(clip).filter(Boolean).slice(0, 3),
+      endLine: clip(a.endLine),
     });
   },
 });
