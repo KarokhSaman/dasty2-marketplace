@@ -89,7 +89,7 @@ export function Card({ className = "", children, ...rest }) {
 }
 
 export function Empty({ children }) {
-  return <div className="py-10 px-4 text-center text-[13px] text-adm-fade">{children}</div>;
+  return <div dir="auto" className="py-10 px-4 text-center text-[13px] text-adm-fade">{children}</div>;
 }
 
 export function Skeleton({ rows = 5 }) {

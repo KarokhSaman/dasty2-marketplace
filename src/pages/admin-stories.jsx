@@ -11,7 +11,7 @@ import { CATEGORY_CONFIG } from "@/lib/categories";
 import { formatAmount } from "@/components/ui";
 import MomStories from "@/components/admin/MomStories";
 import {
-  PageHeader, Card, Empty, Skeleton, Segmented, FilterChips, Code, Thumb, btn, fmtIQD, useToast, useCopy, IconCheck, IconCopy, IconStar,
+  PageHeader, Card, Empty, Skeleton, Segmented, FilterChips, Switch, Code, Thumb, btn, fmtIQD, useToast, useCopy, IconCheck, IconCopy, IconStar,
 } from "@/components/admin/ui";
 
 // Icons for the three make buttons
@@ -58,10 +58,6 @@ const LISTS = [
 const MODES = [
   { value: "products", label: "Products" },
   { value: "moms", label: "For Moms" },
-];
-const PRICE = [
-  { value: "none", label: "Without price" },
-  { value: "price", label: "With price" },
 ];
 
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -201,6 +197,7 @@ export default function AdminStoriesPage() {
     () => (products ?? []).filter((p) => p.status === "approved").sort((a, b) => approvedTime(b) - approvedTime(a)),
     [products],
   );
+  const weekCount = useMemo(() => live.filter((p) => approvedTime(p) >= Date.now() - 7 * DAY).length, [live]);
   const inList = useMemo(() => {
     if (list === "today") return live.filter((p) => approvedTime(p) >= startOfToday());
     if (list === "week") return live.filter((p) => approvedTime(p) >= Date.now() - 7 * DAY);
@@ -386,7 +383,6 @@ export default function AdminStoriesPage() {
     <div className="max-w-[760px]">
       <PageHeader title="Stories" sub={`Pick up to ${MAX} live products, then make their stories or Spotlights at once, or one reel of up to ${REEL_MAX}`} />
       <Segmented options={MODES} value={mode} onChange={setMode} className="mb-2" />
-      <Segmented options={PRICE} value={price} onChange={setPrice} className="mb-2" />
       <Segmented options={LISTS} value={list} onChange={setList} className="mb-2.5" size="sm" />
       {categories.length > 2 && <div className="mb-2.5"><FilterChips options={categories} value={cat} onChange={setCategory} /></div>}
       {shown.length > 1 && !allShownPicked && !full && (
@@ -397,7 +393,14 @@ export default function AdminStoriesPage() {
         </div>
       )}
       {shown.length === 0 ? (
-        <Card><Empty>{cat ? `No live ${cat} products here.` : list === "today" ? "Nothing approved today yet. Try This week." : "No live products here."}</Empty></Card>
+        <Card>
+          <Empty>{cat ? `No live ${cat} products here.` : list === "today" ? "Nothing approved today yet." : "No live products here."}</Empty>
+          {!cat && list === "today" && weekCount > 0 && (
+            <div className="flex justify-center -mt-6 pb-6">
+              <button type="button" onClick={() => setList("week")} className={btn("outline", "sm")}>Show this week · {weekCount}</button>
+            </div>
+          )}
+        </Card>
       ) : (
         <div className="mb-32">
           {shown.map((p) => (
@@ -407,13 +410,20 @@ export default function AdminStoriesPage() {
       )}
       <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 pt-2 pb-3">
         <div className="max-w-[760px]">
-          <div className="flex items-center justify-between h-6 mb-1.5 text-[12.5px]">
+          <div className="flex items-center justify-between h-7 mb-2 text-[12.5px]">
             <span className={ids.length ? "font-semibold" : "text-adm-fade"}>
               {ids.length ? `${ids.length} of ${MAX} picked` : "Tick products to start"}
             </span>
-            {ids.length > 0 && (
-              <button type="button" onClick={() => setPicked([])} className="font-semibold text-adm-soft hover:text-adm-ink px-1">Clear</button>
-            )}
+            <span className="flex items-center gap-3">
+              {ids.length > 0 && (
+                <button type="button" onClick={() => setPicked([])} className="font-semibold text-adm-soft hover:text-adm-ink px-1">Clear</button>
+              )}
+              {/* only the Stories button uses it: Spotlights and reels are always without / with price */}
+              <span className="flex items-center gap-2 font-semibold text-adm-soft">
+                Price on stories
+                <Switch checked={price === "price"} onChange={(on) => setPrice(on ? "price" : "none")} label="Price on stories" />
+              </span>
+            </span>
           </div>
           {/* three equal buttons: what each makes, in the same shape */}
           <div className="grid grid-cols-3 gap-2">
