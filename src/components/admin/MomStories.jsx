@@ -4,7 +4,7 @@ import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { buildInfoStorySlides, hasLastSlide, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
 import { shareStoryFiles } from "@/lib/storyImage";
-import { Card, PageHeader, Segmented, btn, inputCls, labelCls, useToast, IconRotate, IconTrash } from "@/components/admin/ui";
+import { Card, PageHeader, Segmented, btn, inputCls, labelCls, useToast, IconCheck, IconRotate, IconTrash } from "@/components/admin/ui";
 
 // Admin → Stories → For Moms: the weekly "هەینیی دایکان" info story. Claude
 // suggests topics (searching the web), the admin picks one (or Refresh for
@@ -86,6 +86,11 @@ export default function MomStories() {
   const [draft, setDraft] = useState(null);
   const [slides, setSlides] = useState(null);
   const [making, setMaking] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+
+  // this week's story: one made since Saturday (the day after last Friday)
+  const weekStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return d.getTime(); })();
+  const thisWeek = recent?.find((r) => r._creationTime >= weekStart);
 
   useEffect(() => {
     try {
@@ -270,14 +275,25 @@ export default function MomStories() {
   const busy = loading || !!writing;
   return (
     <div className="max-w-[760px] mb-24">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <p className="text-[12.5px] text-adm-soft">Claude searches the web and suggests topics. Tap one to write it.</p>
-        <button type="button" onClick={getSuggestions} disabled={busy} className={btn(suggestions ? "outline" : "primary", "sm")}>
-          {loading ? <Spinner /> : <IconRotate className="w-3.5 h-3.5" />} {suggestions ? "Refresh" : "Suggest topics"}
+      <Card className="p-3.5 mb-3">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-[14px] font-bold text-adm-ink">This Friday</span>
+          {thisWeek ? (
+            <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] font-bold text-st-approved bg-st-approved-bg">
+              <IconCheck className="w-3 h-3" /> Made
+            </span>
+          ) : (
+            <span className="inline-flex items-center h-6 px-2.5 rounded-full text-[11.5px] font-bold text-st-pending bg-st-pending-bg">Not made yet</span>
+          )}
+        </div>
+        {thisWeek && <p dir="rtl" lang="ckb" className="text-[13px] font-semibold text-adm-soft truncate mb-3">{thisWeek.title}</p>}
+        <button type="button" onClick={getSuggestions} disabled={busy} className={`${btn(suggestions ? "outline" : "primary", "lg")} w-full`}>
+          {loading ? <Spinner /> : <IconRotate className="w-4 h-4" />} {loading ? "Searching…" : suggestions ? "New suggestions" : "Suggest topics"}
         </button>
-      </div>
-
-      {loading && <p className="text-[12.5px] text-adm-fade mb-2">Searching… this takes about a minute.</p>}
+        <p className="text-[11.5px] text-adm-fade mt-2 text-center">
+          {loading ? "Claude is searching the web, about a minute" : "Claude finds timely topics on the web · tap one to write it"}
+        </p>
+      </Card>
 
       {suggestions?.map((s) => (
         <button key={s.topic} type="button" onClick={() => writeFor(s.topic)} disabled={busy}
@@ -303,19 +319,22 @@ export default function MomStories() {
       {recent?.length > 0 && (
         <>
           <h3 className="text-[12.5px] font-bold text-adm-fade mt-5 mb-2">Made before</h3>
-          {recent.map((r) => (
+          {(showAll ? recent : recent.slice(0, 5)).map((r) => (
             <div key={r._id} className="flex items-center gap-2 rounded-2xl border border-adm-line bg-adm-surface p-2.5 mb-2">
               <span className="w-3 h-8 rounded-full shrink-0" style={{ background: INFO_STORY_COLOURS[r.colour]?.[0] }} />
               <button type="button" className="flex-1 min-w-0 text-start" disabled={busy}
                 onClick={() => setDraft(toDraft(r, { colour: r.colour, savedId: r._id }))}>
                 <span dir="rtl" lang="ckb" className="block text-[13.5px] font-semibold truncate">{r.title}</span>
-                <span className="block text-[11.5px] text-adm-fade">{new Date(r._creationTime).toLocaleDateString("en-GB")} · {r.madeBy}</span>
+                <span className="block text-[11.5px] text-adm-fade">{new Date(r._creationTime).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · {r.madeBy}</span>
               </button>
-              <button type="button" aria-label="Delete" onClick={() => { if (window.confirm("Delete this story from the list?")) remove({ id: r._id }); }} className={btn("ghost", "sm")}>
+              <button type="button" aria-label="Delete" onClick={() => { if (window.confirm("Delete this story from the list?")) remove({ id: r._id }); }} className={`${btn("ghost", "sm")} text-adm-fade`}>
                 <IconTrash className="w-4 h-4" />
               </button>
             </div>
           ))}
+          {!showAll && recent.length > 5 && (
+            <button type="button" onClick={() => setShowAll(true)} className={`${btn("ghost", "sm")} w-full`}>Show all {recent.length}</button>
+          )}
         </>
       )}
     </div>
