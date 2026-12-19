@@ -1,0 +1,323 @@
+import { useEffect, useState } from "react";
+import { useAction, useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
+import { api } from "@/convex/_generated/api";
+import { buildInfoStorySlides, hasLastSlide, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
+import { shareStoryFiles } from "@/lib/storyImage";
+import { Card, PageHeader, Segmented, btn, inputCls, labelCls, useToast, IconRotate, IconTrash } from "@/components/admin/ui";
+
+// Admin → Stories → For Moms: the weekly "هەینیی دایکان" info story. Claude
+// suggests topics (searching the web), the admin picks one (or Refresh for
+// new ones), Claude writes the slides' text, the admin can change it, and the
+// slides are drawn here on the phone to save and post.
+
+const COLOURS = [
+  { value: 0, label: "Wine" },
+  { value: 1, label: "Teal" },
+  { value: 2, label: "Navy" },
+];
+// The last slide: the reels' end card by default; the sticker kinds' text is
+// written at once too, so switching is free.
+const END_LINE = "هەموو هەینییەک لەگەڵتانین";
+const LAST_SLIDES = [
+  { value: "end", label: "End card" },
+  { value: "quiz", label: "Quiz" },
+  { value: "poll", label: "Poll" },
+  { value: "ask", label: "Ask us" },
+  { value: "save", label: "Recap" },
+  { value: "none", label: "None" },
+];
+const TRUE_FALSE = [
+  { value: true, label: "True · ڕاستە" },
+  { value: false, label: "False · هەڵە" },
+];
+const SAVED_KEY = "mndallan-mom-suggestions";
+
+const errorText = (err, fallback) => (err instanceof ConvexError && typeof err.data === "string" ? err.data : fallback);
+
+function Spinner() {
+  return <span className="w-4 h-4 shrink-0 border-2 border-current/30 border-t-current rounded-full animate-spin" />;
+}
+
+const emptyDraft = { topic: "", title: "", intro: "", points: "", lastSlide: "end", question: "", quizStatement: "", quizTrue: true, ask: "", recap: "", endLine: END_LINE, colour: 0 };
+
+// A saved story (or a freshly written one) as the edit form's fields.
+const toDraft = (s, extra) => ({
+  ...emptyDraft,
+  topic: s.topic ?? "",
+  title: s.title,
+  intro: s.intro,
+  points: s.points.join("\n"),
+  lastSlide: s.lastSlide ?? (s.quiz ? "quiz" : s.question ? "poll" : "none"),
+  question: s.question ?? "",
+  quizStatement: s.quiz?.statement ?? "",
+  quizTrue: s.quiz?.isTrue ?? true,
+  ask: s.ask ?? "",
+  recap: (s.recap ?? []).join("\n"),
+  endLine: s.endLine || END_LINE,
+  ...extra,
+});
+
+const lines = (text) => text.split("\n").map((p) => p.trim()).filter(Boolean);
+
+// The last slide as the drawing code wants it.
+const lastOf = (d) => ({
+  kind: d.lastSlide,
+  text: d.lastSlide === "quiz" ? d.quizStatement : d.lastSlide === "poll" ? d.question : d.ask,
+  recap: lines(d.recap),
+});
+
+export default function MomStories() {
+  const toast = useToast();
+  const suggest = useAction(api.momStoriesAi.suggestTopics);
+  const write = useAction(api.momStoriesAi.writeStory);
+  const save = useMutation(api.momStories.save);
+  const remove = useMutation(api.momStories.remove);
+  const recent = useQuery(api.momStories.recent);
+
+  // the last suggestions are kept on this phone so leaving the page doesn't cost a new search
+  const [suggestions, setSuggestions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null"); } catch { return null; }
+  });
+  const [seen, setSeen] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [writing, setWriting] = useState(null);
+  const [ownTopic, setOwnTopic] = useState("");
+  const [draft, setDraft] = useState(null);
+  const [slides, setSlides] = useState(null);
+  const [making, setMaking] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (suggestions) localStorage.setItem(SAVED_KEY, JSON.stringify(suggestions));
+    } catch { /* private mode: fine without */ }
+  }, [suggestions]);
+  useEffect(() => () => slides?.forEach((s) => URL.revokeObjectURL(s.url)), [slides]);
+
+  async function getSuggestions() {
+    setLoading(true);
+    try {
+      const avoid = [...seen, ...(suggestions ?? []).map((s) => s.topic)];
+      const next = await suggest({ avoid });
+      setSeen(avoid);
+      setSuggestions(next);
+    } catch (err) {
+      toast(errorText(err, "Could not get suggestions"), "error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function writeFor(topic) {
+    setWriting(topic);
+    try {
+      const s = await write({ topic });
+      setDraft(toDraft({ ...s, topic, lastSlide: "end" }, { colour: ((recent?.[0]?.colour ?? -1) + 1) % COLOURS.length }));
+      window.scrollTo(0, 0);
+    } catch (err) {
+      toast(errorText(err, "Could not write the story"), "error");
+    } finally {
+      setWriting(null);
+    }
+  }
+
+  const points = (d) => lines(d.points);
+
+  async function makeSlides() {
+    const pts = points(draft);
+    if (!draft.title.trim() || !pts.length) { toast("Add a title and at least one point", "error"); return; }
+    setMaking(true);
+    try {
+      const end = draft.lastSlide === "end";
+      const blobs = await buildInfoStorySlides({ title: draft.title, intro: draft.intro, points: pts, last: lastOf(draft), colour: draft.colour, extraPages: end ? 1 : 0 });
+      if (end) {
+        // the reels' end card, drawn by the reel code (loaded only when needed)
+        const { buildEndCardImage } = await import("@/lib/reelVideo");
+        blobs.push(await buildEndCardImage(draft.endLine.trim() || END_LINE));
+      }
+      const day = new Date().toISOString().slice(0, 10);
+      const made = blobs.map((b, i) => {
+        const file = new File([b], `mndallan-moms-${day}-${i + 1}.png`, { type: "image/png" });
+        return { file, url: URL.createObjectURL(file) };
+      });
+      if (!draft.savedId) {
+        const id = await save({
+          topic: draft.topic || draft.title, title: draft.title, intro: draft.intro, points: pts, colour: draft.colour,
+          lastSlide: draft.lastSlide, question: draft.question, quiz: { statement: draft.quizStatement, isTrue: draft.quizTrue },
+          ask: draft.ask, recap: lines(draft.recap), endLine: draft.endLine,
+        });
+        setDraft((d) => ({ ...d, savedId: id }));
+      }
+      setSlides(made);
+      window.scrollTo(0, 0);
+    } catch (err) {
+      console.error(err);
+      toast(errorText(err, "Could not make the slides"), "error");
+    } finally {
+      setMaking(false);
+    }
+  }
+
+  async function saveAll() {
+    const result = await shareStoryFiles(slides.map((s) => s.file));
+    if (result === "downloaded") toast(`${slides.length} downloaded`);
+    else if (result === "failed") toast("Could not save the slides", "error");
+  }
+
+  // ── The made slides ──
+  if (slides) {
+    return (
+      <div className="max-w-[760px]">
+        <PageHeader title={`${slides.length} slides ready`} sub={draft?.title}
+          actions={<button type="button" onClick={() => setSlides(null)} className={btn("ghost")}>Back</button>} />
+        <p className="rounded-2xl bg-adm-sunk px-3.5 py-3 text-[12.5px] text-adm-soft leading-relaxed mb-3">
+          1. Save all to Photos. 2. In Instagram, add a story and pick them in order.
+          {hasLastSlide(lastOf(draft)) && draft.lastSlide === "quiz" && <> 3. On the last one, add a <b>Quiz</b> sticker on the dashed space: question <b dir="rtl">ڕاستە یان هەڵە؟</b>, answers <b dir="rtl">ڕاستە</b> and <b dir="rtl">هەڵە</b>, and mark <b dir="rtl">{draft.quizTrue ? "ڕاستە" : "هەڵە"}</b> as correct.</>}
+          {hasLastSlide(lastOf(draft)) && draft.lastSlide === "poll" && <> 3. On the last one, add a <b>Poll</b> sticker on the dashed space.</>}
+          {hasLastSlide(lastOf(draft)) && draft.lastSlide === "ask" && <> 3. On the last one, add a <b>Questions</b> sticker on the dashed space. Answers you get are ideas for next Fridays.</>}
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-24">
+          {slides.map((s, i) => (
+            <div key={s.url} className="rounded-2xl border border-adm-line bg-adm-surface p-1.5">
+              <img src={s.url} alt={`Slide ${i + 1}`} className="w-full aspect-[9/16] rounded-xl object-cover bg-adm-sunk" />
+            </div>
+          ))}
+        </div>
+        <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 py-3">
+          <button type="button" onClick={saveAll} className={`${btn("primary", "lg")} w-full max-w-[760px]`}>
+            Save all {slides.length} to Photos
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Editing the text ──
+  if (draft) {
+    const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value, savedId: undefined }));
+    return (
+      <div className="max-w-[760px] mb-32">
+        <PageHeader title="Check the text" sub="Change anything you like, then make the slides"
+          actions={<button type="button" onClick={() => setDraft(null)} className={btn("ghost")}>Back</button>} />
+        <Card className="p-3.5 space-y-3">
+          <div>
+            <label className={labelCls} htmlFor="ms-title">Title</label>
+            <input id="ms-title" dir="rtl" lang="ckb" className={inputCls} value={draft.title} onChange={set("title")} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="ms-intro">Line under the title</label>
+            <input id="ms-intro" dir="rtl" lang="ckb" className={inputCls} value={draft.intro} onChange={set("intro")} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="ms-points">Tips · one per line</label>
+            <textarea id="ms-points" dir="rtl" lang="ckb" rows={8} className={`${inputCls} h-auto py-2.5 leading-relaxed`} value={draft.points} onChange={set("points")} />
+          </div>
+          <div>
+            <span className={labelCls}>Last slide</span>
+            <Segmented options={LAST_SLIDES} value={draft.lastSlide} onChange={(lastSlide) => setDraft((d) => ({ ...d, lastSlide, savedId: undefined }))} size="sm" className="mb-2" />
+            {draft.lastSlide === "end" && (
+              <>
+                <label className={labelCls} htmlFor="ms-end">Line on the end card · as on the reels</label>
+                <input id="ms-end" dir="rtl" lang="ckb" className={inputCls} value={draft.endLine} onChange={set("endLine")} />
+              </>
+            )}
+            {draft.lastSlide === "quiz" && (
+              <>
+                <label className={labelCls} htmlFor="ms-quiz">True or false statement · for the Quiz sticker</label>
+                <input id="ms-quiz" dir="rtl" lang="ckb" className={`${inputCls} mb-2`} value={draft.quizStatement} onChange={set("quizStatement")} />
+                <Segmented options={TRUE_FALSE} value={draft.quizTrue} onChange={(quizTrue) => setDraft((d) => ({ ...d, quizTrue, savedId: undefined }))} size="sm" />
+              </>
+            )}
+            {draft.lastSlide === "poll" && (
+              <>
+                <label className={labelCls} htmlFor="ms-q">Poll question · for the Poll sticker</label>
+                <input id="ms-q" dir="rtl" lang="ckb" className={inputCls} value={draft.question} onChange={set("question")} />
+              </>
+            )}
+            {draft.lastSlide === "ask" && (
+              <>
+                <label className={labelCls} htmlFor="ms-ask">Invitation · for the Questions sticker</label>
+                <input id="ms-ask" dir="rtl" lang="ckb" className={inputCls} value={draft.ask} onChange={set("ask")} />
+              </>
+            )}
+            {draft.lastSlide === "save" && (
+              <>
+                <label className={labelCls} htmlFor="ms-recap">The 3 main points, short · one per line</label>
+                <textarea id="ms-recap" dir="rtl" lang="ckb" rows={3} className={`${inputCls} h-auto py-2.5 leading-relaxed`} value={draft.recap} onChange={set("recap")} />
+              </>
+            )}
+          </div>
+          <div>
+            <span className={labelCls}>Colour</span>
+            <div className="flex gap-2 mb-2">
+              {INFO_STORY_COLOURS.map((c, i) => (
+                <span key={i} className="flex-1 h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${c[0]}, ${c[1]})` }} />
+              ))}
+            </div>
+            <Segmented options={COLOURS} value={draft.colour} onChange={(colour) => setDraft((d) => ({ ...d, colour }))} />
+          </div>
+        </Card>
+        <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 py-3">
+          <button type="button" onClick={makeSlides} disabled={making} className={`${btn("primary", "lg")} w-full max-w-[760px]`}>
+            {making ? <><Spinner /> Making…</> : `Make ${1 + Math.ceil(points(draft).length / 4) + (hasLastSlide(lastOf(draft)) || draft.lastSlide === "end" ? 1 : 0)} slides`}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Picking a topic ──
+  const busy = loading || !!writing;
+  return (
+    <div className="max-w-[760px] mb-24">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <p className="text-[12.5px] text-adm-soft">Claude searches the web and suggests topics. Tap one to write it.</p>
+        <button type="button" onClick={getSuggestions} disabled={busy} className={btn(suggestions ? "outline" : "primary", "sm")}>
+          {loading ? <Spinner /> : <IconRotate className="w-3.5 h-3.5" />} {suggestions ? "Refresh" : "Suggest topics"}
+        </button>
+      </div>
+
+      {loading && <p className="text-[12.5px] text-adm-fade mb-2">Searching… this takes about a minute.</p>}
+
+      {suggestions?.map((s) => (
+        <button key={s.topic} type="button" onClick={() => writeFor(s.topic)} disabled={busy}
+          className="w-full text-start rounded-2xl border border-adm-line bg-adm-surface p-3 mb-2 hover:border-adm-fade disabled:opacity-50">
+          <span dir="rtl" lang="ckb" className="flex items-center gap-2 text-[14.5px] font-bold text-adm-ink">
+            {writing === s.topic && <Spinner />}{s.topic}
+          </span>
+          {s.why && <span dir="rtl" lang="ckb" className="block text-[12.5px] text-adm-soft mt-1 leading-relaxed">{s.why}</span>}
+        </button>
+      ))}
+
+      <Card className="p-3 mt-3">
+        <label className={labelCls} htmlFor="ms-own">Or your own topic</label>
+        <div className="flex gap-2">
+          <input id="ms-own" dir="rtl" lang="ckb" className={inputCls} value={ownTopic} onChange={(e) => setOwnTopic(e.target.value)} placeholder="بۆ نموونە: خەوی منداڵ لە زستاندا" />
+          <button type="button" onClick={() => writeFor(ownTopic.trim())} disabled={busy || !ownTopic.trim()} className={btn("primary")}>
+            {writing && writing === ownTopic.trim() ? <Spinner /> : "Write"}
+          </button>
+        </div>
+        <button type="button" onClick={() => setDraft({ ...emptyDraft })} className={`${btn("ghost", "sm")} mt-2`}>Write it all myself</button>
+      </Card>
+
+      {recent?.length > 0 && (
+        <>
+          <h3 className="text-[12.5px] font-bold text-adm-fade mt-5 mb-2">Made before</h3>
+          {recent.map((r) => (
+            <div key={r._id} className="flex items-center gap-2 rounded-2xl border border-adm-line bg-adm-surface p-2.5 mb-2">
+              <span className="w-3 h-8 rounded-full shrink-0" style={{ background: INFO_STORY_COLOURS[r.colour]?.[0] }} />
+              <button type="button" className="flex-1 min-w-0 text-start" disabled={busy}
+                onClick={() => setDraft(toDraft(r, { colour: r.colour, savedId: r._id }))}>
+                <span dir="rtl" lang="ckb" className="block text-[13.5px] font-semibold truncate">{r.title}</span>
+                <span className="block text-[11.5px] text-adm-fade">{new Date(r._creationTime).toLocaleDateString("en-GB")} · {r.madeBy}</span>
+              </button>
+              <button type="button" aria-label="Delete" onClick={() => { if (window.confirm("Delete this story from the list?")) remove({ id: r._id }); }} className={btn("ghost", "sm")}>
+                <IconTrash className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}

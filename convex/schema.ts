@@ -209,6 +209,25 @@ export default defineSchema({
   })
     .index("by_key_and_locale", ["key", "locale"]),
 
+  // "For Moms" info stories the admin has made (Admin → Stories → For Moms).
+  // Kept so a story can be made again, and so new topic suggestions skip
+  // what has already been posted.
+  momStories: defineTable({
+    topic:    v.string(),
+    title:    v.string(),
+    intro:    v.string(),
+    points:   v.array(v.string()),
+    question: v.string(),
+    colour:   v.number(),
+    madeBy:   v.string(),
+    // which last slide was used, and its text (older rows had only `question`, a poll)
+    lastSlide: v.optional(v.union(v.literal("end"), v.literal("quiz"), v.literal("poll"), v.literal("ask"), v.literal("save"), v.literal("none"))),
+    quiz:      v.optional(v.object({ statement: v.string(), isTrue: v.boolean() })),
+    ask:       v.optional(v.string()),
+    recap:     v.optional(v.array(v.string())),
+    endLine:   v.optional(v.string()),
+  }),
+
   notifications: defineTable({
     sellerId: v.string(),
     productId: v.string(),

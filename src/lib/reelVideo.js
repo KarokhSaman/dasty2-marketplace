@@ -477,6 +477,25 @@ export async function buildReelCover(stories, text) {
 }
 
 /**
+ * The reel's end card as a still story image (PNG), with every animation
+ * finished: used as the closing slide of the For Moms stories.
+ *
+ * @param {string} endLine  the short Kurdish line on the card
+ */
+export async function buildEndCardImage(endLine) {
+  const [logo, fontsOk] = await Promise.all([loadImage("/logo-mndallan.svg"), loadStoryFonts()]);
+  const pageFont = getComputedStyle(document.body).fontFamily || "sans-serif";
+  const family = fontsOk ? `"${STORY_FONT}", ${pageFont}` : pageFont;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  // frame 110: everything is in, the address typed with no caret, the shine past the button
+  drawEnd(canvas.getContext("2d"), { logo, family, text: { endLine } }, 110);
+  return new Promise((resolve, reject) => {
+    try { canvas.toBlob(resolve, "image/png"); } catch (err) { reject(err); }
+  });
+}
+
+/**
  * Make the reel and return it as an MP4 blob.
  *
  * @param {object[]} stories  1–5 products, each as for buildStoryImage (title,

@@ -34,9 +34,9 @@ const QUESTION = {
   Bouncer: "Sleep",
 };
 
-const SPOT_FONT = "MndallanSpotlight";
+export const SPOT_FONT = "MndallanSpotlight";
 let spotFont;
-function loadSpotFont() {
+export function loadSpotFont() {
   if (spotFont) return spotFont;
   const face = new FontFace(SPOT_FONT, `url(${notoKufi}) format("woff2")`, {
     weight: "900", unicodeRange: "U+0600-06FF, U+0750-077F, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC",
