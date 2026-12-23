@@ -469,8 +469,8 @@ export default function HomePage() {
 
       {allProducts.length > 0 && (
         <div suppressHydrationWarning className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mt-1 transition-all duration-300 ${animateEntrance ? "stagger" : ""}`}>
-          {allProducts.map((p) => (
-            <ProductCard key={p._id} product={p} onSave={onSave} />
+          {allProducts.map((p, i) => (
+            <ProductCard key={p._id} product={p} onSave={onSave} priority={i < 4} />
           ))}
         </div>
       )}

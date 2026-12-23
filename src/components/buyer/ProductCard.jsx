@@ -5,7 +5,7 @@ import { getCategoryLabel } from "@/lib/categories";
 import { getCityLabel } from "@/lib/cities";
 import { setProductCache } from "@/lib/productCache";
 import { Chip, PriceTag } from "@/components/ui";
-import { photoProps } from "@/lib/images";
+import { cardPhotoProps } from "@/lib/images";
 import { priceInfo } from "@/convex/discount";
 import StoreIcon from "@/components/ui/StoreIcon";
 
@@ -37,7 +37,9 @@ function StarIcon() {
   );
 }
 
-export default function ProductCard({ product, onSave }) {
+// `priority`: one of the first cards on screen, so its photo loads right away
+// instead of waiting for the lazy loader.
+export default function ProductCard({ product, onSave, priority = false }) {
   const locale = getLocale();
   const photoIndex = product.mainPhotoIndex ?? 0;
   const photo = product.photos?.[photoIndex];
@@ -51,16 +53,18 @@ export default function ProductCard({ product, onSave }) {
   };
 
   return (
-    <Link to={`/products/${product._id}`} className="group block" onClick={handleClick}>
-      <article className="bg-paper rounded-2xl border border-[var(--color-hairline)] transition-all duration-300 hover:border-[var(--color-ember-200)] hover:shadow-[0_18px_36px_-22px_rgba(11,12,15,0.22)] hover:-translate-y-0.5 active:scale-[0.98]">
+    <Link to={`/products/${product._id}`} className="group block h-full" onClick={handleClick}>
+      <article className="h-full flex flex-col bg-paper rounded-2xl border border-[var(--color-hairline)] transition-all duration-300 hover:border-[var(--color-ember-200)] hover:shadow-[0_18px_36px_-22px_rgba(11,12,15,0.22)] hover:-translate-y-0.5 active:scale-[0.98]">
         {/* Image */}
         <div className="relative">
           <div className="aspect-[4/5] md:aspect-square relative overflow-hidden rounded-t-[15px] bg-[var(--color-sand)]">
           {photo ? (
             <img
-              {...photoProps(photo, 600)}
+              {...cardPhotoProps(photo)}
               alt={product.title}
-              loading="lazy"
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : undefined}
+              decoding="async"
               className="w-full h-full object-cover group-hover:scale-[1.05] transition-transform duration-[500ms] ease-out"
             />
           ) : <ImagePlaceholder />}
@@ -103,12 +107,15 @@ export default function ProductCard({ product, onSave }) {
         </div>
 
         {/* Info */}
-        <div className="px-3 pt-2.5 pb-3 md:px-2 md:pt-2 md:pb-2">
-          <h3 className="text-[13.5px] md:text-[12px] font-semibold text-[var(--color-ink)] line-clamp-2 leading-snug min-h-[2.5rem] md:min-h-[2rem] mb-1.5 md:mb-1">
+        {/* The title takes the lines it needs (at most 2); the category, city
+            and price sit at the bottom, so cards in a row line up even when
+            one title wraps to two lines. */}
+        <div className="flex-1 flex flex-col px-3 pt-2.5 pb-3 md:px-2 md:pt-2 md:pb-2">
+          <h3 className="text-[13.5px] md:text-[12px] font-semibold text-[var(--color-ink)] line-clamp-2 leading-snug mb-1.5 md:mb-1">
             {product.title}
           </h3>
 
-          <div className="flex items-center gap-1.5 text-[11px] md:text-[10px] text-[var(--color-ink-fade)] mb-2 md:mb-1.5 min-w-0">
+          <div className="mt-auto flex items-center gap-1.5 text-[11px] md:text-[10px] text-[var(--color-ink-fade)] mb-2 md:mb-1.5 min-w-0">
             <span className="truncate">{categoryLabel}</span>
             {cityLabel && (
               <>
