@@ -23,6 +23,8 @@ export const CATEGORY_CONFIG = [
   {
     value: "Carry Cot",
     labels: { ckb: "كاری كۆت", ar: "سرير محمول (كاري كوت)", en: "Carry Cot" },
+    // Shorter name for the small line on product cards.
+    short: { ar: "كاري كوت" },
     bg: "bg-white",
     img: icon("carry-cot.png"),
   },
@@ -77,6 +79,7 @@ export const CATEGORY_CONFIG = [
   {
     value: "Electronic",
     labels: { ckb: "ئامێرە ئەلیکترۆنییەکان", ar: "الأجهزة الإلكترونية والمراقبة", en: "Electronic" },
+    short: { ckb: "ئەلیکترۆنی", ar: "إلكترونيات" },
     bg: "bg-white",
     img: icon("electronics.png"),
   },
@@ -91,6 +94,13 @@ export const CATEGORY_CONFIG = [
 export function getCategoryLabel(category, locale) {
   const config = CATEGORY_CONFIG.find(c => c.value === category);
   return config?.labels?.[locale] ?? config?.labels?.en ?? category;
+}
+
+// The name on a product card's small category · city line: the short name
+// where the full one is too long to sit beside a city on a phone.
+export function getCategoryShortLabel(category, locale) {
+  const config = CATEGORY_CONFIG.find(c => c.value === category);
+  return config?.short?.[locale] ?? getCategoryLabel(category, locale);
 }
 
 // Returns all locale labels for a category — used to make search work in any language

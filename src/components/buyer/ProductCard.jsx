@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import * as m from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
-import { getCategoryLabel } from "@/lib/categories";
+import { getCategoryShortLabel } from "@/lib/categories";
 import { getCityLabel } from "@/lib/cities";
 import { setProductCache } from "@/lib/productCache";
 import { Chip, PriceTag } from "@/components/ui";
@@ -44,7 +44,7 @@ export default function ProductCard({ product, onSave, priority = false }) {
   const photoIndex = product.mainPhotoIndex ?? 0;
   const photo = product.photos?.[photoIndex];
   const cityLabel = product.city ? (getCityLabel(product.city, locale) ?? product.city) : null;
-  const categoryLabel = getCategoryLabel(product.category, locale);
+  const categoryLabel = getCategoryShortLabel(product.category, locale);
   const price = priceInfo(product);
   setProductCache(product);
 
@@ -120,8 +120,9 @@ export default function ProductCard({ product, onSave, priority = false }) {
             {cityLabel && (
               <>
                 <span className="text-[var(--color-ink-fade)]/60">·</span>
+                {/* the city is never cut: only the category shortens with "…" */}
                 <PinIcon />
-                <span className="truncate">{cityLabel}</span>
+                <span className="shrink-0 whitespace-nowrap">{cityLabel}</span>
               </>
             )}
           </div>
