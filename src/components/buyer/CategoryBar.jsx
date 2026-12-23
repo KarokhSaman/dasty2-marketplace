@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { CATEGORY_CONFIG } from "@/lib/categories";
+import { photoProps } from "@/lib/images";
 import { getLocale } from "@/paraglide/runtime";
 import { todayBaghdad } from "@/convex/discount";
 
@@ -92,8 +93,10 @@ export default function CategoryBar({ selected, onSelect }) {
               >
                 {cat.img ? (
                   <img
-                    src={cat.img}
+                    {...photoProps(cat.img, 108)}
                     alt={label}
+                    width={36}
+                    height={36}
                     className={`w-9 h-9 object-contain transition-opacity duration-300 ${
                       isActive ? "opacity-100" : "opacity-85 group-hover:opacity-100"
                     }`}
