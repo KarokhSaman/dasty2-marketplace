@@ -1,7 +1,20 @@
 {
   "mcpServers": {
-    "forge_extension": {
-      "url": "http://localhost:65343/mcp"
+    "convex": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "convex@latest",
+        "mcp",
+        "start",
+        "--project-dir",
+        ".",
+        "--deployment",
+        "grandiose-pig-440",
+        "--disable-tools",
+        "envSet,envRemove"
+      ]
     }
   }
 }
