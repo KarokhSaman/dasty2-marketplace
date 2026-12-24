@@ -399,6 +399,7 @@
   "titleSuggestion": "Suggested:",
   "youReceive": "You receive",
   "offerAppliedTitle": "Offer applied: {title}",
+  "offerEndedCategory": "The offer “{title}” has ended. With a new category, the normal fee applies.",
   "optionalLabel": "optional",
   "previewTitle": "How buyers will see it",
   "previewSub": "Shows on the home page after we approve it, usually within a few hours.",

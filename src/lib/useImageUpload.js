@@ -59,8 +59,8 @@ export function useImageUpload() {
     let lastError;
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       try {
-        const { url, key } = await generateUploadUrl({ contentType: file.type });
-        // The link is signed for exactly these headers (convex/r2.ts).
+        const { url, key } = await generateUploadUrl({ contentType: file.type, size: file.size });
+        // The link is signed for exactly these headers and this size (convex/r2.ts).
         const response = await fetch(url, {
           method: "PUT",
           headers: { "Content-Type": file.type, "If-None-Match": "*" },

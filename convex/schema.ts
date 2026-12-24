@@ -84,6 +84,12 @@ export default defineSchema({
     // The offer that was running when the product was first posted. Its fee
     // keeps following that offer, even when edited after the offer ends.
     offerId: v.optional(v.id("offers")),
+    // Set when the seller changed the category after that offer had ended: from
+    // then on the normal fee applies.
+    offerDropped: v.optional(v.boolean()),
+    // How many times the seller edited it. An approval names the version the
+    // admin looked at, so an edit made meanwhile can't go live unseen.
+    editCount: v.optional(v.number()),
   })
     .index("by_status",          ["status"])
     .index("by_status_category", ["status", "category"])

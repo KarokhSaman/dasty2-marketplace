@@ -21,7 +21,6 @@ export default function AdminAdminsPage() {
   const currentUser = useQuery(api.users.getCurrent);
   const setRole = useMutation(api.users.setRole);
   const deleteAdmin = useMutation(api.users.deleteAdmin);
-  const createLog = useMutation(api.adminLogs.create);
   const [search, setSearch] = useState("");
 
   const visibleAdmins = useMemo(() => {
@@ -39,8 +38,6 @@ export default function AdminAdminsPage() {
   }, [admins, search]);
 
   if (!admins) return <Skeleton rows={3} />;
-
-  const log = (action, admin) => createLog({ action, sellerName: admin.name, notes: admin.email || undefined });
 
   return (
     <div>
@@ -72,10 +69,10 @@ export default function AdminAdminsPage() {
                 <AdminActionsMenu
                   admin={admin}
                   isCurrent={isCurrent}
-                  onPromoteToSuperAdmin={async () => { await setRole({ id: admin._id, role: "super_admin" }); await log("admin_promoted_to_super_admin", admin); }}
-                  onDemoteToAdmin={async () => { await setRole({ id: admin._id, role: "admin" }); await log("super_admin_demoted_to_admin", admin); }}
-                  onMakeSeller={async () => { await setRole({ id: admin._id, role: "seller" }); await log("admin_demoted_to_seller", admin); }}
-                  onDelete={async () => { await deleteAdmin({ id: admin._id }); await log("admin_deleted", admin); }}
+                  onPromoteToSuperAdmin={() => setRole({ id: admin._id, role: "super_admin" })}
+                  onDemoteToAdmin={() => setRole({ id: admin._id, role: "admin" })}
+                  onMakeSeller={() => setRole({ id: admin._id, role: "seller" })}
+                  onDelete={() => deleteAdmin({ id: admin._id })}
                 />
               )}
             </div>

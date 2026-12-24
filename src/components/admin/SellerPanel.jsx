@@ -41,7 +41,6 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
   const setRole = useMutation(api.users.setRole);
   const deleteSeller = useMutation(api.users.deleteSeller);
   const setFeeArrangement = useMutation(api.users.setFeeArrangement);
-  const createLog = useMutation(api.adminLogs.create);
   const adminSetPhone = useMutation(api.users.adminSetPhone);
   const setNoWhatsapp = useMutation(api.users.adminSetNoWhatsapp);
   const toast = useToast();
@@ -70,12 +69,10 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
   const saveFee = () => run(async () => {
     const needs = mode === "flat" || mode === "percentage";
     await setFeeArrangement({ id: s._id, feeMode: mode, feeValue: needs ? value : undefined });
-    await createLog({ action: "seller_fee_changed", sellerName: s.name, notes: feeDeal({ feeMode: mode, feeValue: value }) });
   }, "Fee deal saved");
 
   const toggleActive = (next) => run(async () => {
     await setActive({ id: s._id, isActive: next });
-    await createLog({ action: next ? "seller_activated" : "seller_deactivated", sellerName: s.name, notes: s.email || undefined });
   }, next ? "Seller active" : "Seller deactivated");
 
   // "0770 333 4444" or "+964 770…": shown back as the full number before saving.
@@ -246,11 +243,11 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
         {confirm === "admin" ? (
           <ConfirmBox tone="neutral" title="Make this seller an admin?" text="They lose seller access and can only use the admin pages." confirmLabel="Make admin" busy={busy}
             onCancel={() => setConfirm(null)}
-            onConfirm={() => run(async () => { await setRole({ id: s._id, role: "admin" }); await createLog({ action: "seller_promoted_to_admin", sellerName: s.name, notes: s.email || undefined }); onClose(); }, "Now an admin")} />
+            onConfirm={() => run(async () => { await setRole({ id: s._id, role: "admin" }); onClose(); }, "Now an admin")} />
         ) : confirm === "delete" ? (
           <ConfirmBox title={`Delete ${s.name}?`} text={`This deletes the account, its ${mine.length} products, notifications and stores. It can't be undone.`} confirmLabel="Delete seller" busy={busy}
             onCancel={() => setConfirm(null)}
-            onConfirm={() => run(async () => { await deleteSeller({ id: s._id }); await createLog({ action: "seller_deleted", sellerName: s.name, notes: s.email || undefined }); onClose(); }, "Seller deleted")} />
+            onConfirm={() => run(async () => { await deleteSeller({ id: s._id }); onClose(); }, "Seller deleted")} />
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setConfirm("admin")} className={btn("outline")}>Make admin</button>
