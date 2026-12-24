@@ -1,6 +1,6 @@
 "use node";
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { ConvexError, v } from "convex/values";
 import { SignJWT, importPKCS8 } from "jose";
 import { action } from "./_generated/server";
@@ -39,6 +39,8 @@ async function mintSessionJwt(claims: {
   userId: string;
   phone: string;
   role: string;
+  sessionVersion: number; // users.sessionVersion, see isEndedSession in auth.ts
+  session?: string; // id of the login being renewed; a new login gets a new one
   mock?: boolean; // test account session, see isRefusedMockSession in auth.ts
 }): Promise<string> {
   const b64 = process.env.JWT_PRIVATE_KEY;
@@ -55,6 +57,8 @@ async function mintSessionJwt(claims: {
   return await new SignJWT({
     phone: claims.phone,
     role: claims.role,
+    session: claims.session ?? randomUUID(),
+    sessionVersion: claims.sessionVersion,
     ...(claims.mock ? { mock: true } : {}),
   })
     .setProtectedHeader({ alg: "RS256", kid })
@@ -192,6 +196,7 @@ export const verifyOtp = action({
         userId: upserted.userId,
         phone: pxl.phone,
         role: upserted.role,
+        sessionVersion: upserted.sessionVersion,
       });
       return { ok: true, userId: upserted.userId, role: upserted.role, jwt: pxlJwt };
     }
@@ -209,11 +214,11 @@ export const verifyOtp = action({
     const phone = result.phoneNumber;
     if (!phone) return { ok: false, errorCode: "NO_PHONE" };
 
-    const { userId, role } = await ctx.runMutation(internal.users.upsertUserByPhone, {
+    const { userId, role, sessionVersion } = await ctx.runMutation(internal.users.upsertUserByPhone, {
       phone,
       onWhatsapp: false,
     });
-    const jwt = await mintSessionJwt({ userId, phone, role });
+    const jwt = await mintSessionJwt({ userId, phone, role, sessionVersion });
     return { ok: true, userId, role, jwt };
   },
 });
@@ -233,6 +238,8 @@ export const refreshSession = action({
       userId: user._id,
       phone: user.phone,
       role: user.role,
+      sessionVersion: user.sessionVersion ?? 0,
+      session: typeof identity?.session === "string" ? identity.session : undefined,
       mock: !!identity?.mock,
     });
     return { jwt };
@@ -259,7 +266,10 @@ export const verifyOtpForPhoneChange = action({
   }> => {
     // Only a logged-in seller can move their own account to a new number.
     const me = await ctx.runQuery(api.users.getCurrent, {});
-    if (!me || me.role !== "seller") return { ok: false, errorCode: "NOT_SIGNED_IN" };
+    if (!me || me.role !== "seller" || !me.isActive) return { ok: false, errorCode: "NOT_SIGNED_IN" };
+
+    const identity = await ctx.auth.getUserIdentity();
+    const session = typeof identity?.session === "string" ? identity.session : undefined;
 
     // The number is saved here, on the server, from the verified code: the
     // browser never sends the number to save.
@@ -268,6 +278,7 @@ export const verifyOtpForPhoneChange = action({
         userId: me._id,
         newPhone: verifiedPhone,
         onWhatsapp,
+        session,
       });
       return res === "taken"
         ? { ok: false, errorCode: "PHONE_TAKEN" }
@@ -332,7 +343,7 @@ export const mockLogin = action({
     }
 
     const mockUser = await ctx.runMutation(internal.users.upsertMockUser, { role });
-    const jwt = await mintSessionJwt({ ...mockUser, mock: true });
+    const jwt = await mintSessionJwt({ ...mockUser, sessionVersion: 0, mock: true });
     return { jwt, role };
   },
 });

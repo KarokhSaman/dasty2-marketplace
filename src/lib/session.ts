@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getCookie, getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { fetchAction } from 'convex/nextjs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useConvexAuth } from 'convex/react'
+import { useConvexAuth, useQuery } from 'convex/react'
 import { api } from '@/convex/_generated/api'
 import { convexServerOptions } from '@/lib/convex'
 import { setSessionCookie } from '@/lib/session.server'
@@ -15,12 +15,12 @@ export const SESSION_COOKIE = 'dasty2-session'
 // Re-mint the session (see session.server.ts) at most once a day per user.
 const REFRESH_AFTER_SECONDS = 24 * 60 * 60
 
-function tokenTimes(jwt: string): { iat: number; exp: number } | null {
+function readToken(jwt: string): { iat: number; exp: number; session?: string } | null {
   try {
     const payload = jwt.split('.')[1]
     const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-    const { iat, exp } = JSON.parse(json) as { iat?: number; exp?: number }
-    return typeof iat === 'number' && typeof exp === 'number' ? { iat, exp } : null
+    const { iat, exp, session } = JSON.parse(json) as { iat?: number; exp?: number; session?: string }
+    return typeof iat === 'number' && typeof exp === 'number' ? { iat, exp, session } : null
   } catch {
     return null
   }
@@ -31,8 +31,10 @@ function tokenTimes(jwt: string): { iat: number; exp: number } | null {
 const LONG_LIVED_SECONDS = 365 * 24 * 60 * 60
 
 function needsRefresh(jwt: string): boolean {
-  const t = tokenTimes(jwt)
+  const t = readToken(jwt)
   if (!t) return true
+  // From before logins had an id: get one now, so signing out can end it.
+  if (!t.session) return true
   if (t.exp - t.iat < LONG_LIVED_SECONDS) return true
   return Date.now() / 1000 - t.iat >= REFRESH_AFTER_SECONDS
 }
@@ -203,4 +205,20 @@ export function useKeepConvexAuth() {
       document.removeEventListener('visibilitychange', retryNow)
     }
   }, [lost])
+}
+
+// This login was ended elsewhere: signed out in another tab, or the account
+// moved to a new number. Clear the cookie and load the page again as a visitor;
+// pages that need a login then send them to it.
+export function useLeaveEndedSession() {
+  const { isAuthenticated } = useConvexAuth()
+  const ended = useQuery(api.sessions.isEnded, isAuthenticated ? {} : 'skip')
+  useEffect(() => {
+    if (!ended) return
+    fetch('/api/auth/logout', { method: 'POST' })
+      .then((res) => {
+        if (res.ok) window.location.reload()
+      })
+      .catch(() => {})
+  }, [ended])
 }

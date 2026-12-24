@@ -34,6 +34,22 @@ function isRefusedMockSession(identity: UserIdentity, user: Doc<"users"> | null)
   return isMock && !(process.env.ALLOW_MOCK_AUTH === "true" && identity.mock);
 }
 
+// Whether this login was signed out, or is from before the account moved to
+// another number. Logins from before `session` existed have neither claim; they
+// stay valid and get one at their next refresh.
+export async function isEndedSession(ctx: Ctx, identity: UserIdentity, user: Doc<"users">) {
+  const session = typeof identity.session === "string" ? identity.session : null;
+  if (session) {
+    const ended = await ctx.db
+      .query("endedSessions")
+      .withIndex("by_session", (q) => q.eq("session", session))
+      .first();
+    if (ended) return true;
+  }
+  const version = Number(identity.sessionVersion ?? 0);
+  return version !== (user.sessionVersion ?? 0) && !(session && session === user.keptSession);
+}
+
 // Session JWTs (minted in convex/authActions.ts) set `sub` = the Convex
 // `users._id`, so the current user is a direct document lookup by subject.
 export async function getCurrentUser(ctx: Ctx) {
@@ -41,6 +57,7 @@ export async function getCurrentUser(ctx: Ctx) {
   if (!identity) return { identity: null, user: null };
   const user = await ctx.db.get(identity.subject as Id<"users">);
   if (isRefusedMockSession(identity, user)) return { identity, user: null };
+  if (user && (await isEndedSession(ctx, identity, user))) return { identity, user: null };
   return { identity, user };
 }
 
