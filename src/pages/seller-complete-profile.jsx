@@ -6,6 +6,7 @@ import { getLocale } from "@/paraglide/runtime";
 import { getCityOptions } from "@/lib/cities";
 import BottomSheet from "@/components/ui/BottomSheet";
 import { api } from "@/convex/_generated/api";
+import { TEXT_LIMITS } from "@/convex/limits";
 import { guessCity } from "@/lib/geo";
 import { sellerNextPath } from "@/lib/sellerNext";
 
@@ -174,7 +175,7 @@ function ProfileForm({ phone }) {
         <label htmlFor="profile-name" className="block text-sm font-medium text-[var(--color-ink)] mb-1.5">
           {m.registerNameLabel()} <span className="text-rose-500">*</span>
         </label>
-        <input id="profile-name" type="text" value={name} onChange={e => setName(e.target.value)}
+        <input id="profile-name" maxLength={TEXT_LIMITS.name} type="text" value={name} onChange={e => setName(e.target.value)}
           placeholder={m.registerNamePlaceholder()} required autoComplete="name" className={inputCls} />
       </div>
       <div>
@@ -187,7 +188,7 @@ function ProfileForm({ phone }) {
         <label htmlFor="profile-address" className="block text-sm font-medium text-[var(--color-ink)] mb-1.5">
           {m.registerAddressLabel()} <span className="text-rose-500">*</span>
         </label>
-        <input id="profile-address" type="text" value={address} onChange={e => setAddress(e.target.value)}
+        <input id="profile-address" maxLength={TEXT_LIMITS.address} type="text" value={address} onChange={e => setAddress(e.target.value)}
           placeholder={m.registerAddressPlaceholder()} required className={inputCls} />
       </div>
       {error && <ErrorBox message={error} />}

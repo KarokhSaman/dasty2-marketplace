@@ -68,4 +68,8 @@ export const ACTIONS = {
   profile_updated: ["Profile updated", "grey"],
 };
 
-export const actionLabel = (action) => ACTIONS[action]?.[0] ?? (action || "").replace(/_/g, " ");
+// [name, colour]. hasOwn: an action called "constructor" must not find the
+// one every object has.
+export const actionInfo = (action) =>
+  Object.hasOwn(ACTIONS, action ?? "") ? ACTIONS[action] : [(action || "").replace(/_/g, " "), "grey"];
+export const actionLabel = (action) => actionInfo(action)[0];

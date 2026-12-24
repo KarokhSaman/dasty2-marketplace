@@ -6,6 +6,7 @@ import { getLocale } from "@/paraglide/runtime";
 import { useImageUpload } from "@/lib/useImageUpload";
 import { photoProps } from "@/lib/images";
 import { offerAppliesTo, resolveProfit } from "@/convex/fees";
+import { TEXT_LIMITS } from "@/convex/limits";
 import { calculateProfit, normalizeDigits, formatNumberLocale } from "@/lib/utils";
 import { CATEGORY_CONFIG, getCategoryLabel } from "@/lib/categories";
 import { brandFitsCategory, brandLogo, getBrandChoices, OTHER_BRAND } from "@/lib/brands";
@@ -159,8 +160,9 @@ export default function ProductForm({ initial, seller, activeOffer, submitLabel,
         storeId: storeId || undefined,
         stock: storeId && stock ? Number(normalizeDigits(stock)) : undefined,
       });
-    } catch {
-      toast(m.errorGeneral(), "error");
+    } catch (err) {
+      const code = err?.data?.code;
+      toast(code === "TOO_MANY_TODAY" ? m.postLimitDay() : code === "TOO_MANY_PENDING" ? m.postLimitPending() : m.errorGeneral(), "error");
       setSubmitting(false);
     }
   }
@@ -236,7 +238,7 @@ export default function ProductForm({ initial, seller, activeOffer, submitLabel,
       )}
 
       <Section title={m.fieldTitle()} required error={showErrors && !title.trim() ? m.errTitleRequired() : null}>
-        <input id="pf-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={m.fieldTitlePlaceholder()} className={field} />
+        <input id="pf-title" maxLength={TEXT_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={m.fieldTitlePlaceholder()} className={field} />
         {suggestion && title.trim() !== suggestion && (
           <div className="flex items-center gap-2 mt-2 text-[12.5px] text-adm-fade flex-wrap">
             {m.titleSuggestion()}
@@ -276,8 +278,10 @@ export default function ProductForm({ initial, seller, activeOffer, submitLabel,
 
       <StoreStockFields stores={selectableStores} lockedStore={ownerOnly ? linkedStore : null} storeId={storeId} onStoreChange={setStoreId} stock={stock} onStockChange={setStock} />
 
-      <Section title={m.descSectionTitle()}>
-        <textarea id="pf-desc" rows={4} value={description} onChange={(e) => setDescription(e.target.value)}
+      {/* The count appears only when the text gets close to the limit. */}
+      <Section title={m.descSectionTitle()}
+        extra={description.length > TEXT_LIMITS.description - 200 && <span className="tabular-nums">{formatNumberLocale(description.length, locale)}/{formatNumberLocale(TEXT_LIMITS.description, locale)}</span>}>
+        <textarea id="pf-desc" maxLength={TEXT_LIMITS.description} rows={4} value={description} onChange={(e) => setDescription(e.target.value)}
           placeholder={m.fieldDescriptionPlaceholder()} className={`${field} h-auto py-3 leading-relaxed resize-y`} />
         <div className="flex flex-wrap gap-1.5 mt-2">
           {[
@@ -285,7 +289,7 @@ export default function ProductForm({ initial, seller, activeOffer, submitLabel,
             m.descHintDamage(), m.descHintVibrates(), m.descHintNewShop(),
             m.descHintMusic(), m.descHintRock(), m.descHintHeight(), m.descHintFold(),
           ].map((h) => h.replace(/[:.]\s*$/, "").trim())
-            .filter((h) => !description.includes(h)).map((h) => (
+            .filter((h) => !description.includes(h) && description.length + h.length + 2 <= TEXT_LIMITS.description).map((h) => (
             // Each tapped hint goes on its own line, ending with a full stop.
             <button key={h} type="button" className={chip}
               onClick={() => { setDescription((d) => (d.trim() ? `${d.trimEnd()}\n${h}.` : `${h}.`)); document.getElementById("pf-desc")?.focus(); }}>

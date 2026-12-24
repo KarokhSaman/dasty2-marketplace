@@ -240,6 +240,8 @@
   "backToPhone": "Back",
   "errorInvalidCode": "Invalid code, please try again",
   "errorGeneral": "Something went wrong, please try again",
+  "postLimitDay": "You have posted the most products allowed in one day. Please try again tomorrow.",
+  "postLimitPending": "You have too many products waiting for review. Please wait until some are reviewed.",
 
   "errMissingFields": "Please fill in all required fields",
   "errEmailRequired": "Email address is required",

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useConvexAuth } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "@/convex/_generated/api";
+import { TEXT_LIMITS } from "@/convex/limits";
 import * as m from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { getCityOptions, getCityLabel } from "@/lib/cities";
@@ -252,7 +253,7 @@ export default function SellerAccountPage() {
         <form onSubmit={save} className="space-y-3">
           <div>
             <label htmlFor="acct-name" className="block text-[12px] font-semibold text-adm-fade mb-1">{m.registerNameLabel()}</label>
-            <input id="acct-name" required dir="auto" value={name} onChange={(e) => setName(e.target.value)} className={field} />
+            <input id="acct-name" maxLength={TEXT_LIMITS.name} required dir="auto" value={name} onChange={(e) => setName(e.target.value)} className={field} />
           </div>
           <div>
             <p className="block text-[12px] font-semibold text-adm-fade mb-1">{m.registerCityLabel()}</p>
@@ -260,7 +261,7 @@ export default function SellerAccountPage() {
           </div>
           <div>
             <label htmlFor="acct-addr" className="block text-[12px] font-semibold text-adm-fade mb-1">{m.registerAddressLabel()} <span className="text-[var(--color-ember-500)]">*</span></label>
-            <input id="acct-addr" required dir="auto" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={m.registerAddressPlaceholder()} className={field} />
+            <input id="acct-addr" maxLength={TEXT_LIMITS.address} required dir="auto" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={m.registerAddressPlaceholder()} className={field} />
           </div>
           <div className="flex gap-2 pt-1">
             <button type="button" onClick={() => setEditing(false)} className={`${btn("outline", "lg")} flex-1`}>{m.adminCancel()}</button>

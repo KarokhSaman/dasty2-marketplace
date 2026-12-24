@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { PageHeader, SearchBox, FilterChips, Avatar, Code, Empty, Skeleton, btn } from "@/components/admin/ui";
-import { ACTIONS, TONE } from "@/components/admin/logActions";
+import { actionInfo, actionLabel, TONE } from "@/components/admin/logActions";
 
 const PAGE = 60;
+// Loaded at a time. Search looks through what is loaded; older entries on request.
+const LOAD = 500;
 const dayLabel = (iso) => {
   const d = new Date(iso);
   const t = new Date();
@@ -17,25 +19,24 @@ const time = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit
 
 // Every admin and seller action, newest first, grouped by day.
 export default function AdminLogsPage() {
-  const logs = useQuery(api.adminLogs.getAll);
+  const { results: logs, status, loadMore } = usePaginatedQuery(api.adminLogs.list, {}, { initialNumItems: LOAD });
   const [q, setQ] = useState("");
   const [who, setWho] = useState("all");
   const [shown, setShown] = useState(PAGE);
 
-  const sorted = useMemo(() => [...(logs ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [logs]);
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return sorted.filter((l) => {
+    return logs.filter((l) => {
       const admin = !!(l.adminName || l.adminEmail);
       if (who === "admins" && !admin) return false;
       if (who === "sellers" && admin) return false;
       if (!needle) return true;
-      return [l.productTitle, l.productCode, l.sellerName, l.adminName, l.notes, ACTIONS[l.action]?.[0] ?? l.action]
+      return [l.productTitle, l.productCode, l.sellerName, l.adminName, l.notes, actionLabel(l.action)]
         .some((v) => (v ?? "").toLowerCase().includes(needle));
     });
-  }, [sorted, q, who]);
+  }, [logs, q, who]);
 
-  if (!logs) return <Skeleton rows={8} />;
+  if (status === "LoadingFirstPage") return <Skeleton rows={8} />;
 
   const groups = [];
   for (const l of list.slice(0, shown)) {
@@ -50,7 +51,7 @@ export default function AdminLogsPage() {
       <div className="space-y-2.5 mb-4">
         <SearchBox value={q} onChange={setQ} placeholder="Search product, code, seller or admin" />
         <FilterChips value={who} onChange={setWho} options={[
-          { value: "all", label: "Everyone", count: sorted.length },
+          { value: "all", label: "Everyone", count: status === "Exhausted" ? logs.length : undefined },
           { value: "admins", label: "Admins" },
           { value: "sellers", label: "Sellers" },
         ]} />
@@ -61,7 +62,7 @@ export default function AdminLogsPage() {
           <h2 className="text-[12px] font-bold uppercase tracking-[0.06em] text-adm-fade mb-2">{g.label}</h2>
           <div className="bg-adm-surface border border-adm-line rounded-2xl overflow-hidden divide-y divide-adm-line">
             {g.items.map((l) => {
-              const [label, tone] = ACTIONS[l.action] ?? [(l.action || "").replace(/_/g, " "), "grey"];
+              const [label, tone] = actionInfo(l.action);
               const isAdmin = !!(l.adminName || l.adminEmail);
               const actor = l.adminName || l.adminEmail || l.sellerName || "Unknown";
               return (
@@ -90,6 +91,11 @@ export default function AdminLogsPage() {
       ))}
       {list.length > shown && (
         <button type="button" onClick={() => setShown((n) => n + PAGE)} className={`${btn("outline")} w-full`}>Show more ({list.length - shown} left)</button>
+      )}
+      {list.length <= shown && status !== "Exhausted" && (
+        <button type="button" disabled={status === "LoadingMore"} onClick={() => { loadMore(LOAD); setShown((n) => n + PAGE); }} className={`${btn("outline")} w-full`}>
+          {status === "LoadingMore" ? "Loading…" : q.trim() ? "Search older entries" : "Load older entries"}
+        </button>
       )}
     </div>
   );
