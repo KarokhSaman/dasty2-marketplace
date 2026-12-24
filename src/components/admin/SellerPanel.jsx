@@ -5,6 +5,7 @@ import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
 import { errorMessage } from "@/lib/errors";
 import { DEFAULT_DIAL_CODE, toE164 } from "@/lib/phone";
+import { whatsappState } from "@/components/admin/whatsappCheck";
 import SellerStores from "@/components/admin/SellerStores";
 import ProductRow, { RowList } from "@/components/admin/ProductRow";
 import {
@@ -220,7 +221,13 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
         <div className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface p-3.5">
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold">No WhatsApp on this number</p>
-            <p className="text-[12px] text-adm-fade">Tags them on Sellers so you call instead. Change number fixes it for good.</p>
+            <p className="text-[12px] text-adm-fade">
+              {whatsappState(s) === "yes" ? "This number has WhatsApp." : "Tags them on Sellers so you call instead. Change number fixes it for good."}
+            </p>
+            {whatsappState(s) === "unknown" && s.phone && (
+              <p className="text-[12px] mt-1 text-adm-soft">Not checked yet. <button type="button" disabled={busy} className="font-semibold text-adm-accent"
+                onClick={() => run(() => setNoWhatsapp({ id: s._id, value: false }), "Marked: has WhatsApp")}>Has WhatsApp</button></p>
+            )}
           </div>
           <Switch checked={!!s.noWhatsapp} label="No WhatsApp" disabled={busy}
             onChange={(v) => run(() => setNoWhatsapp({ id: s._id, value: v }), v ? "Marked: no WhatsApp" : "Marked: has WhatsApp")} />

@@ -130,6 +130,9 @@ export default defineSchema({
     // Set by the admin when this number has no WhatsApp (old SMS sign-ups),
     // so buyers can't reach the seller there and the admin calls instead.
     noWhatsapp: v.optional(v.boolean()),
+    // When this number was last known to have WhatsApp: a login code confirmed
+    // there, or the admin checked it. Neither field set = not checked yet.
+    whatsappOkAt: v.optional(v.string()),
     // The seller's last few numbers, newest first (convex/phoneHistory.ts keeps
     // at most 3). A backup for the admin only: never used to log in, and never
     // given to a buyer.

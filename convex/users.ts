@@ -31,23 +31,28 @@ const MOCK_USERS = {
 // confirms the phone). Matches an existing user by phone — reusing admins and
 // returning sellers without changing their role — else creates a new seller
 // with an empty profile (filled later via complete-profile).
+// `onWhatsapp`: the code went out on WhatsApp, so this number has it.
 export const upsertUserByPhone = internalMutation({
-  args: { phone: v.string() },
+  args: { phone: v.string(), onWhatsapp: v.boolean() },
   returns: v.object({ userId: v.string(), role: userRoleValidator }),
   handler: async (
     ctx,
-    { phone },
+    { phone, onWhatsapp },
   ): Promise<{ userId: string; role: Doc<"users">["role"] }> => {
     const existing = await ctx.db
       .query("users")
       .withIndex("by_phone", (q) => q.eq("phone", phone))
       .first();
     if (existing) {
+      if (onWhatsapp && (existing.noWhatsapp || !existing.whatsappOkAt)) {
+        await ctx.db.patch(existing._id, { noWhatsapp: undefined, whatsappOkAt: new Date().toISOString() });
+      }
       return { userId: existing._id as string, role: existing.role };
     }
     const id = await ctx.db.insert("users", {
       role: "seller",
       phone,
+      whatsappOkAt: onWhatsapp ? new Date().toISOString() : undefined,
       name: "",
       registeredAt: new Date().toISOString(),
       isActive: true,
@@ -323,17 +328,22 @@ export const adminSetPhone = mutation({
   },
 });
 
-// Marks a seller's number as having no WhatsApp (or clears it), shown as a
-// tag on the Sellers page so the admin calls them instead.
+// What the admin found when checking a seller's number: true = no WhatsApp (a
+// tag on the Sellers page, so the admin calls instead), false = has WhatsApp,
+// null = back to not checked (undo).
 export const adminSetNoWhatsapp = mutation({
-  args: { id: v.id("users"), value: v.boolean() },
+  args: { id: v.id("users"), value: v.union(v.boolean(), v.null()) },
   returns: v.null(),
   handler: async (ctx, { id, value }) => {
     const { user } = await requireAdmin(ctx);
     const seller = await ctx.db.get(id);
     if (!seller || seller.role !== "seller") throw new ConvexError("Seller not found");
-    if (!!seller.noWhatsapp === value) return null;
-    await ctx.db.patch(id, { noWhatsapp: value || undefined });
+    if (value === null) {
+      await ctx.db.patch(id, { noWhatsapp: undefined, whatsappOkAt: undefined });
+      return null;
+    }
+    if (value ? seller.noWhatsapp : seller.whatsappOkAt && !seller.noWhatsapp) return null;
+    await ctx.db.patch(id, { noWhatsapp: value || undefined, whatsappOkAt: value ? undefined : new Date().toISOString() });
     await ctx.db.insert("adminLogs", {
       adminName: user!.name,
       action: value ? "seller_no_whatsapp" : "seller_has_whatsapp",
@@ -349,9 +359,9 @@ export const adminSetNoWhatsapp = mutation({
 // after the code sent to that number checks out. Internal so a browser can't
 // put an unverified number (or someone else's) on its account.
 export const setVerifiedPhone = internalMutation({
-  args: { userId: v.id("users"), newPhone: v.string() },
+  args: { userId: v.id("users"), newPhone: v.string(), onWhatsapp: v.boolean() },
   returns: v.union(v.literal("ok"), v.literal("taken")),
-  handler: async (ctx, { userId, newPhone }) => {
+  handler: async (ctx, { userId, newPhone, onWhatsapp }) => {
     const seller = await ctx.db.get(userId);
     if (!seller || seller.role !== "seller") throw new ConvexError("Seller not found");
     if (seller.phone === newPhone) return "ok";
@@ -360,7 +370,7 @@ export const setVerifiedPhone = internalMutation({
       .withIndex("by_phone", (q) => q.eq("phone", newPhone))
       .first();
     if (taken) return "taken";
-    await ctx.db.patch(userId, phoneChange(seller, newPhone, "seller"));
+    await ctx.db.patch(userId, phoneChange(seller, newPhone, "seller", onWhatsapp));
     await ctx.db.insert("adminLogs", {
       adminName: seller.name || "Seller",
       action: "phone_updated",
