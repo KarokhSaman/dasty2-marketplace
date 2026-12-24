@@ -21,7 +21,7 @@ import {
   requireCurrentSeller,
 } from "./auth";
 import { resolveProfit } from "./fees";
-import { checkTextLengths, MAX_PENDING, MAX_POSTS_PER_DAY } from "./limits";
+import { checkTextLengths, oneLine, MAX_PENDING, MAX_POSTS_PER_DAY } from "./limits";
 import { r2 } from "./r2";
 import { issueSeq } from "./seq";
 import { priceInfo, todayBaghdad, type StoreDiscount } from "./discount";
@@ -82,25 +82,53 @@ const toPublic = ({
   approvedBy: _approvedBy,
   storeId,
   ...rest
-}: Doc<"products">): PublicProduct => ({ ...rest, isStore: !!storeId });
+}: Doc<"products">): PublicProduct => ({
+  ...rest,
+  // Holds a photo's link, so it goes when that photo is no longer on the product.
+  storyCrop: keptStoryCrop(rest.storyCrop, rest.photos),
+  isStore: !!storeId,
+});
+
+const keptStoryCrop = (crop: Doc<"products">["storyCrop"], photos: string[]) =>
+  crop && photos.includes(crop.url) ? crop : undefined;
+
+// What a seller's browser gets. These are lists of what to send, so a new field
+// stays out until it is added here (`npm run check:privacy` also guards them).
+// Products other accounts posted under the seller's own store:
+const STORE_OWNER_FIELDS = [
+  "_id", "_creationTime", "seq", "title", "description", "category", "brand", "condition",
+  "price", "salePrice", "profit", "photos", "mainPhotoIndex", "status", "city", "views",
+  "dateAdded", "approvedAt", "dateSold", "storeId", "stock", "soldFromId", "soldReportedAt",
+] as const;
+// The seller's own products:
+const OWN_PRODUCT_FIELDS = [
+  ...STORE_OWNER_FIELDS,
+  "sellerId", "sellerName", "sellerPhone", "notes", "offerId", "feeReceiptUrl", "feeReceiptAt",
+  "deleteRequestedAt", "deleteRequestReason", "deleteRequestFrom", "soldElsewhereAt",
+  "featured", "featuredUntil",
+] as const;
+
+function pick<K extends keyof Doc<"products">>(product: Doc<"products">, fields: readonly K[]) {
+  return Object.fromEntries(
+    fields.filter((f) => product[f] !== undefined).map((f) => [f, product[f]]),
+  ) as Pick<Doc<"products">, K>;
+}
 
 function validateListingInput({
   title,
   description,
   brand,
-  notes,
   price,
   photos,
 }: {
   title: string;
   description: string;
   brand?: string;
-  notes?: string;
   price: number;
   photos: string[];
 }) {
-  if (!title.trim()) throw new Error("Product title is required");
-  checkTextLengths({ title, description, brand, notes });
+  if (!oneLine(title)) throw new Error("Product title is required");
+  checkTextLengths({ title, description, brand });
   if (!Number.isInteger(price) || price < 5_000) {
     throw new Error("Product price must be at least 5,000 IQD");
   }
@@ -309,8 +337,7 @@ function uploadedPhotoKey(photoUrl: string): string | null {
   const envHost = process.env.R2_PUBLIC_URL ? new URL(process.env.R2_PUBLIC_URL).hostname : null;
   const ownHost =
     url.hostname === envHost ||
-    url.hostname.endsWith("mndallan.com") ||
-    url.hostname.endsWith("dasty2mndalan.com");
+    /(^|\.)(mndallan|dasty2mndalan)\.com$/.test(url.hostname);
   if (!ownHost) return null;
   return UPLOADED_PHOTO_PATH.exec(url.pathname)?.[1] ?? null;
 }
@@ -337,7 +364,6 @@ async function deleteUnusedR2Photos(ctx: MutationCtx, product: Doc<"products">) 
   await deleteUnusedR2Files(ctx, product.photos, product._id);
 }
 
-// Deletes the R2 files behind `urls` that no product other than `skipId` uses.
 // A payment receipt is one photo that several sales may link to. Once no sale
 // links to it any more (and it isn't a product photo), delete it from R2 so it
 // doesn't take storage. Call after the sale(s) dropping it are patched.
@@ -363,6 +389,8 @@ async function deleteUnusedReceipts(ctx: MutationCtx, urls: (string | undefined)
   }
 }
 
+// Deletes the R2 files behind `urls` that no product other than `skipId` uses,
+// as a photo or as a payment receipt.
 async function deleteUnusedR2Files(ctx: MutationCtx, urls: string[], skipId?: Id<"products">) {
   const keys = new Set<string>();
   for (const url of urls) {
@@ -374,8 +402,8 @@ async function deleteUnusedR2Files(ctx: MutationCtx, urls: string[], skipId?: Id
   const others = await ctx.db.query("products").collect();
   for (const p of others) {
     if (p._id === skipId) continue;
-    for (const url of p.photos) {
-      const key = uploadedPhotoKey(url);
+    for (const url of [p.feeReceiptUrl, ...p.photos]) {
+      const key = url ? uploadedPhotoKey(url) : null;
       if (key) keys.delete(key);
     }
   }
@@ -698,7 +726,8 @@ export const getBySeller = query({
       .query("stores")
       .withIndex("by_linked_user", (q) => q.eq("linkedUserId", seller._id))
       .first();
-    if (!linked) return own;
+    const mine = own.map((p) => pick(p, OWN_PRODUCT_FIELDS));
+    if (!linked) return mine;
     const storeProducts = await ctx.db
       .query("products")
       .withIndex("by_store", q => q.eq("storeId", linked._id))
@@ -706,11 +735,8 @@ export const getBySeller = query({
     const ownIds = new Set(own.map(p => p._id));
     const managed = storeProducts
       .filter(p => !ownIds.has(p._id) && shown(p))
-      .map(({ sellerId: _sid, sellerPhone: _sp, sellerName: _sn, ...rest }) => ({
-        ...rest,
-        postedByManager: true as const,
-      }));
-    return [...own, ...managed].sort((a, b) => a._creationTime - b._creationTime);
+      .map((p) => ({ ...pick(p, STORE_OWNER_FIELDS), postedByManager: true as const }));
+    return [...mine, ...managed].sort((a, b) => a._creationTime - b._creationTime);
   },
 });
 
@@ -749,13 +775,12 @@ export const add = mutation({
     condition: conditionValidator,
     price: v.number(),
     photos: v.array(v.string()),
-    featured: v.optional(v.boolean()),
-    notes: v.optional(v.string()),
     storeId: v.optional(v.id("stores")),
     stock: v.optional(v.number()),
   },
   returns: v.id("products"),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { title: typedTitle, ...rest }) => {
+    const args = { ...rest, title: oneLine(typedTitle) };
     const seller = await requireCurrentSeller(ctx);
     validateListingInput(args);
     await checkPostingLimits(ctx, seller);
@@ -1072,7 +1097,7 @@ export const adminUpdateDetails = mutation({
     await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
-    if (!title.trim()) throw new ConvexError("Title is required");
+    if (!oneLine(title)) throw new ConvexError("Title is required");
     checkTextLengths({ title, description, brand });
 
     let pricePatch: Partial<Doc<"products">> = {};
@@ -1102,7 +1127,7 @@ export const adminUpdateDetails = mutation({
     }
 
     await ctx.db.patch(id, {
-      title: title.trim(),
+      title: oneLine(title),
       category,
       brand: brand?.trim() || undefined,
       condition: product.storeId ? "new" : condition,
@@ -1120,14 +1145,15 @@ export const getById = query({
     if (!product) return null;
 
     const { user } = await getCurrentUser(ctx);
-    if (!isAdminUser(user)) {
+    const isAdmin = isAdminUser(user);
+    if (!isAdmin) {
       const seller = await requireCurrentSeller(ctx);
       // Someone else's post looks the same as one that doesn't exist.
       if (product.sellerId !== seller._id.toString()) return null;
     }
     const offer = await postingOffer(ctx, product);
     return {
-      ...product,
+      ...(isAdmin ? product : pick(product, OWN_PRODUCT_FIELDS)),
       postingOffer: offer ? { title: offer.title, type: offer.type, flatFeeAmount: offer.flatFeeAmount } : null,
     };
   },
@@ -1147,7 +1173,8 @@ export const sellerUpdate = mutation({
     stock: v.optional(v.number()),
   },
   returns: v.null(),
-  handler: async (ctx, { id, ...fields }) => {
+  handler: async (ctx, { id, title, ...rest }) => {
+    const fields = { ...rest, title: oneLine(title) };
     const seller = await requireCurrentSeller(ctx);
     validateListingInput(fields);
     const product = await ctx.db.get(id);
@@ -1156,11 +1183,9 @@ export const sellerUpdate = mutation({
       throw new Error("Not authorized");
     }
     const { store, storeId } = await resolveStoreListing(ctx, seller, fields.storeId, fields.stock, product.storeId);
-    if (product.status === "sold" || product.status === "paid") {
-      throw new Error("Cannot edit a sold or paid product");
-    }
-    if (product.status === "deletion_requested") {
-      throw new Error("This product has a pending deletion request");
+    // The same statuses as the edit page (seller-edit.jsx).
+    if (product.status !== "pending" && product.status !== "approved" && product.status !== "rejected") {
+      throw new ConvexError("This product can't be edited any more");
     }
     // The fee follows the offer from the day the product was first posted, so
     // editing an older product during an offer doesn't give it the offer's fee.
@@ -1172,6 +1197,7 @@ export const sellerUpdate = mutation({
       ...(store?.city ? { city: store.city } : {}),
       profit,
       status: "pending",
+      storyCrop: keptStoryCrop(product.storyCrop, fields.photos),
       // The main photo is the admin's choice: keep it if that photo is still
       // there (it may have moved), otherwise the first photo is main.
       mainPhotoIndex: (() => {
@@ -1298,7 +1324,6 @@ export const submitFeeReceipt = mutation({
       createdAt: now,
     });
     await ctx.db.insert("adminLogs", {
-      adminName: seller.name,
       action: "fee_receipt_submitted",
       productId: owed[0]._id.toString(),
       productTitle: owed.length === 1 ? owed[0].title : `${owed.length} items`,
@@ -1384,6 +1409,8 @@ export const adminUpdatePhotos = mutation({
   returns: v.null(),
   handler: async (ctx, { id, photos, mainPhotoIndex }) => {
     await requireAdmin(ctx);
+    const product = await ctx.db.get(id);
+    if (!product) throw new ConvexError("Product not found");
     const patch: any = {};
     if (photos !== undefined) {
       if (
@@ -1394,6 +1421,7 @@ export const adminUpdatePhotos = mutation({
         throw new Error("A product must have between 1 and 5 photos");
       }
       patch.photos = photos;
+      patch.storyCrop = keptStoryCrop(product.storyCrop, photos);
     }
     if (mainPhotoIndex !== undefined) {
       patch.mainPhotoIndex = mainPhotoIndex;
@@ -1452,7 +1480,7 @@ export const adminReplacePhoto = mutation({
     }
     const photos = [...product.photos];
     photos[index] = newUrl;
-    await ctx.db.patch(id, { photos });
+    await ctx.db.patch(id, { photos, storyCrop: keptStoryCrop(product.storyCrop, photos) });
     if (!photos.includes(oldUrl)) await deleteUnusedR2Files(ctx, [oldUrl]);
     return null;
   },

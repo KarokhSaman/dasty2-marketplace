@@ -5,9 +5,9 @@ import * as m from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { useImageUpload } from "@/lib/useImageUpload";
 import { photoProps } from "@/lib/images";
-import { offerAppliesTo, resolveProfit } from "@/convex/fees";
+import { offerAppliesTo, resolveProfit, tableProfit } from "@/convex/fees";
 import { TEXT_LIMITS } from "@/convex/limits";
-import { calculateProfit, normalizeDigits, formatNumberLocale } from "@/lib/utils";
+import { normalizeDigits, formatNumberLocale } from "@/lib/utils";
 import { CATEGORY_CONFIG, getCategoryLabel } from "@/lib/categories";
 import { brandFitsCategory, brandLogo, getBrandChoices, OTHER_BRAND } from "@/lib/brands";
 import StoreStockFields from "@/components/seller/StoreStockFields";
@@ -267,7 +267,7 @@ export default function ProductForm({ initial, seller, activeOffer, submitLabel,
                 <p className="text-[11px] font-semibold text-adm-fade">{m.acctFeesFeeCol()}</p>
                 <p className="text-[17px] font-bold tabular-nums">
                   <span>{formatNumberLocale(fee, digitStyle)}</span>
-                  {offerHit && calculateProfit(priceNum) !== fee && <s className="text-[12px] font-semibold text-adm-fade ms-1.5">{formatNumberLocale(calculateProfit(priceNum), digitStyle)}</s>}
+                  {offerHit && tableProfit(priceNum) !== fee && <s className="text-[12px] font-semibold text-adm-fade ms-1.5">{formatNumberLocale(tableProfit(priceNum), digitStyle)}</s>}
                 </p>
               </div>
             </div>

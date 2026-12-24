@@ -257,6 +257,7 @@ export default function SellerDashboard() {
   );
   const isOwnStock = (p) => (p.storeId ? ownStockStores.has(p.storeId) : seller.feeMode === "own");
   const owed = products.filter((p) => p.status === "sold" && !isOwnStock(p));
+  const ownOwed = owed.filter((p) => !p.postedByManager);
   const feeOwed = owed.reduce((n, p) => n + (p.profit ?? 0), 0);
   const feePaid = products.filter((p) => p.status === "paid" && !isOwnStock(p)).reduce((n, p) => n + (p.profit ?? 0), 0);
   const month = new Date().toISOString().slice(0, 7);
@@ -311,7 +312,8 @@ export default function SellerDashboard() {
                   <IconCopy className="w-4 h-4" /> {m.copyNumber()}
                 </button>
               </div>
-              <FeeReceipt owed={owed} />
+              {/* Sales someone else posted under this store: their fee and receipt are theirs. */}
+              {ownOwed.length > 0 && <FeeReceipt owed={ownOwed} />}
             </div>
           )}
           {!rejected.length && !feeOwed && (

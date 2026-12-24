@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { usePaginatedQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { PageHeader, SearchBox, FilterChips, Avatar, Code, Empty, Skeleton, btn } from "@/components/admin/ui";
-import { actionInfo, actionLabel, TONE } from "@/components/admin/logActions";
+import { actionInfo, actionLabel, byAdmin, TONE } from "@/components/admin/logActions";
 
 const PAGE = 60;
 // Loaded at a time. Search looks through what is loaded; older entries on request.
@@ -27,7 +27,7 @@ export default function AdminLogsPage() {
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return logs.filter((l) => {
-      const admin = !!(l.adminName || l.adminEmail);
+      const admin = byAdmin(l);
       if (who === "admins" && !admin) return false;
       if (who === "sellers" && admin) return false;
       if (!needle) return true;
@@ -63,7 +63,7 @@ export default function AdminLogsPage() {
           <div className="bg-adm-surface border border-adm-line rounded-2xl overflow-hidden divide-y divide-adm-line">
             {g.items.map((l) => {
               const [label, tone] = actionInfo(l.action);
-              const isAdmin = !!(l.adminName || l.adminEmail);
+              const isAdmin = byAdmin(l);
               const actor = l.adminName || l.adminEmail || l.sellerName || "Unknown";
               return (
                 <div key={l._id} className="flex items-start gap-3 px-3.5 py-3">

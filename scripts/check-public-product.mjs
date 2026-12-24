@@ -94,6 +94,28 @@ for (const field of MUST_DROP) {
   }
 }
 
+// 4. What a seller's browser gets is a list of fields to send. Some must never be
+// on it: an admin's email and the admin's own notes about buyers.
+const ADMIN_ONLY = ['approvedBy', 'leadCount', 'lastLeadAt', 'followUpAt', 'availabilityCheckedAt']
+const listOf = (name) => {
+  const body = products.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\] as const`))?.[1]
+  if (!body) fail(`couldn't find ${name} in ${PRODUCTS} — this check needs fixing`)
+  return [...(body ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1])
+}
+// On top of those, another seller's identity, receipt and private reasons.
+const OTHER_SELLER = [
+  'sellerId', 'sellerName', 'sellerPhone', 'notes', 'offerId', 'feeReceiptUrl', 'feeReceiptAt',
+  'deleteRequestedAt', 'deleteRequestReason', 'deleteRequestFrom',
+]
+for (const [name, banned] of [
+  ['OWN_PRODUCT_FIELDS', ADMIN_ONLY],
+  ['STORE_OWNER_FIELDS', [...ADMIN_ONLY, ...OTHER_SELLER]],
+]) {
+  for (const field of listOf(name)) {
+    if (banned.includes(field)) fail(`private field "${field}" is in ${name} — it would leak to sellers.`)
+  }
+}
+
 report()
 
 function report() {
