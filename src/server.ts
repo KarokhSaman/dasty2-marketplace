@@ -82,8 +82,20 @@ function firstVisitLocale(request: Request): 'ckb' | 'en' | 'ar' | undefined {
   return firstVisitLanguage(cf)
 }
 
+// A login over plain http could be read by others on the same Wi-Fi, so the live
+// site answers http only with a move to https. Localhost stays on http.
+function httpsOnly(request: Request): Response | undefined {
+  const url = new URL(request.url)
+  if (import.meta.env.DEV || url.protocol !== 'http:' || url.hostname === 'localhost' || url.hostname === '127.0.0.1') return undefined
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Use https', { status: 403 })
+  url.protocol = 'https:'
+  return new Response(null, { status: 301, headers: { Location: url.toString() } })
+}
+
 export default {
   async fetch(request: Request): Promise<Response> {
+    const secure = httpsOnly(request)
+    if (secure) return secure
     const short = shortLink(request)
     if (short) return short
     // Pass the original URL to the handler — TanStack Router's `rewrite`

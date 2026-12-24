@@ -254,6 +254,9 @@ export default defineSchema({
   // Rows older than the limit's window are removed as new ones come in.
   otpSends: defineTable({
     phone: v.string(),
+    // Network address of whoever asked, to limit codes per visitor. Rows are
+    // deleted soon after they are an hour old.
+    visitor: v.optional(v.string()),
   }).index("by_phone", ["phone"]),
 
   // Maps a Pixelence WhatsApp OTP requestId to the phone it was sent to, since
@@ -262,6 +265,8 @@ export default defineSchema({
     requestId: v.string(),
     phone: v.string(),
     expiresAt: v.number(),
+    // Codes tried so far, right or wrong.
+    tries: v.optional(v.number()),
   }).index("by_request", ["requestId"]),
 }, {
   // Remove this after migrateToVerifySpeed has run on all deployments.

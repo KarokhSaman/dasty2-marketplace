@@ -20,7 +20,6 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
 
   const e164 = toE164(dialCode, local);
 
-  const sendOtp = useAction(api.authActions.sendOtp);
   const verifyOtpForPhoneChange = useAction(api.authActions.verifyOtpForPhoneChange);
 
   async function handlePhoneSubmit(e) {
@@ -33,17 +32,25 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
     setLoading(true);
 
     try {
-      const result = await sendOtp({
-        methodName: "whatsapp-otp",
-        phoneNumber: e164,
-        language: "en",
-        clientIpv4: "127.0.0.1",
+      const res = await fetch("/api/auth/send-otp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ methodName: "whatsapp-otp", phoneNumber: e164, language: locale }),
       });
-      setVerificationKey(result.verificationKey);
+      const data = await res.json();
+      if (data.errorCode === "OTP_LIMIT") {
+        setError(m.otpTooMany({ minutes: Math.max(1, Math.ceil((data.retryAfterMs ?? 0) / 60000)) }));
+        return;
+      }
+      if (!res.ok || !data.verificationKey) {
+        setError(m.errorGeneral());
+        return;
+      }
+      setVerificationKey(data.verificationKey);
       setCode("");
       setStep("otp");
-    } catch (err) {
-      setError(err.message || "Failed to send OTP");
+    } catch {
+      setError(m.errorGeneral());
     } finally {
       setLoading(false);
     }
@@ -61,7 +68,7 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
       });
 
       if (!result.ok) {
-        setError(result.errorCode === "PHONE_TAKEN" ? m.changePhoneTaken() : (result.errorMessage || m.errorInvalidCode()));
+        setError(result.errorCode === "PHONE_TAKEN" ? m.changePhoneTaken() : result.errorCode === "OTP_EXPIRED" ? m.otpErrExpired() : (result.errorMessage || m.errorInvalidCode()));
         return;
       }
 

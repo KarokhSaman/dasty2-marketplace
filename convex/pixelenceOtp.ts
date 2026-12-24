@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 
 // Pixelence's /v1/otp/verify returns only { verified, status } — it never
 // echoes the phone number. So when we send a WhatsApp code we remember which
@@ -13,21 +13,33 @@ export const recordRequest = internalMutation({
   returns: v.null(),
   handler: async (ctx, { requestId, phone, expiresAt }) => {
     await ctx.db.insert("pixelenceOtp", { requestId, phone, expiresAt });
+    // Tidy codes that ran out over a day ago (oldest rows first).
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const oldest = await ctx.db.query("pixelenceOtp").take(20);
+    for (const row of oldest) if (row.expiresAt < dayAgo) await ctx.db.delete(row._id);
     return null;
   },
 });
 
-// Find the phone for a requestId. A non-null result also tells verifyOtp this
-// code was sent through Pixelence rather than VerifySpeed.
-export const lookupRequest = internalQuery({
+const MAX_TRIES = 5;
+
+// Find the phone for a requestId and count one try at its code. Counted before
+// the code is checked, so many guesses sent at once are counted too. A non-null
+// result also tells verifyOtp this code was sent through Pixelence rather than
+// VerifySpeed; `allowed` is false once the tries are used up.
+export const takeTry = internalMutation({
   args: { requestId: v.string() },
-  returns: v.union(v.object({ phone: v.string() }), v.null()),
+  returns: v.union(v.object({ phone: v.string(), allowed: v.boolean() }), v.null()),
   handler: async (ctx, { requestId }) => {
     const row = await ctx.db
       .query("pixelenceOtp")
       .withIndex("by_request", (q) => q.eq("requestId", requestId))
       .unique();
-    return row ? { phone: row.phone } : null;
+    if (!row) return null;
+    const tries = row.tries ?? 0;
+    if (tries >= MAX_TRIES) return { phone: row.phone, allowed: false };
+    await ctx.db.patch(row._id, { tries: tries + 1 });
+    return { phone: row.phone, allowed: true };
   },
 });
 

@@ -8,8 +8,10 @@
     { "pattern": "dev.mndallan.com/*", "zone_name": "mndallan.com" }
   ],
   "keep_vars": true,
+  // Localhost uses this top level; deploys use env.* below. A secret must be
+  // listed here or the local server never receives it from .env.local.
   "secrets": {
-    "required": ["RESEND_API_KEY"]
+    "required": ["RESEND_API_KEY", "MOCK_AUTH_SECRET", "OTP_GATE_SECRET"]
   },
   "upload_source_maps": true,
   "triggers": {

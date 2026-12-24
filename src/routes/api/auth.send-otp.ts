@@ -13,9 +13,23 @@ type Body = {
 const METHODS = new Set(['whatsapp-otp', 'telegram-otp', 'sms-otp'])
 const LANGS = new Set(['en', 'ar', 'ckb'])
 
-// Real client IPv4 for VerifySpeed fraud/method checks. On Cloudflare the
-// canonical source is CF-Connecting-IP; fall back to the first X-Forwarded-For.
-function clientIpv4(request: Request): string {
+// The visitor's network address, for the limits on login codes. On Cloudflare
+// the canonical source is CF-Connecting-IP; fall back to X-Forwarded-For (local).
+// One IPv6 connection owns a whole /64 block, so only that half counts.
+function visitorAddress(request: Request): string {
+  const ip = clientIp(request)
+  if (!ip.includes(':')) return ip
+  const [head, tail] = ip.toLowerCase().split('::')
+  const parts = head ? head.split(':') : []
+  if (tail !== undefined) {
+    const end = tail ? tail.split(':') : []
+    while (parts.length + end.length < 8) parts.push('0')
+    parts.push(...end)
+  }
+  return parts.slice(0, 4).map((p) => p.replace(/^0+(?=.)/, '')).join(':')
+}
+
+function clientIp(request: Request): string {
   const cf = request.headers.get('cf-connecting-ip')
   if (cf) return cf.split(',')[0].trim()
   const xff = request.headers.get('x-forwarded-for')
@@ -49,7 +63,8 @@ export const Route = createFileRoute('/api/auth/send-otp')({
               methodName: methodName as 'whatsapp-otp' | 'telegram-otp' | 'sms-otp',
               phoneNumber,
               language: language as 'en' | 'ar' | 'ckb',
-              clientIpv4: clientIpv4(request),
+              clientIpv4: visitorAddress(request),
+              gateSecret: process.env.OTP_GATE_SECRET,
             },
             convexServerOptions(),
           )
@@ -67,7 +82,10 @@ export const Route = createFileRoute('/api/auth/send-otp')({
           if (err instanceof ConvexError && (err.data as { code?: string })?.code === 'NEEDS_WHATSAPP') {
             return Response.json({ errorCode: 'NEEDS_WHATSAPP' }, { status: 403 })
           }
-          console.error('VerifySpeed send failed', err)
+          if (err instanceof ConvexError && (err.data as { code?: string })?.code === 'BAD_PHONE') {
+            return Response.json({ errorCode: 'BAD_PHONE' }, { status: 400 })
+          }
+          console.error('Sending the login code failed', err)
           return Response.json(
             { error: 'send_failed' },
             { status: 502 },
