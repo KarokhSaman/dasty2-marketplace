@@ -14,7 +14,7 @@ import { RejectBox } from "@/components/admin/ProductPanel";
 import CustomSelect from "@/components/ui/CustomSelect";
 import { CATEGORY_CONFIG } from "@/lib/categories";
 import { brandFitsCategory, getBrandChoices } from "@/lib/brands";
-import { StoreTag, Code, Segmented, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, IconX, IconCheck, IconRotate, IconStar, IconTrash, IconCrop, IconScissors, IconWhatsApp } from "@/components/admin/ui";
+import { StoreTag, NoWhatsappTag, Code, Segmented, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, IconX, IconCheck, IconRotate, IconStar, IconTrash, IconCrop, IconScissors, IconWhatsApp } from "@/components/admin/ui";
 import { combinedApprovalMessage } from "@/components/admin/approvalMessage";
 import { rejectionMessage, reasonKey } from "@/components/admin/rejectionMessage";
 import { StoryCropSheet } from "@/components/admin/ProductPanel";
@@ -26,9 +26,13 @@ const CONDITION = { new: () => m.conditionNew(), likenew: () => m.conditionLikeN
 // Keys on a laptop: A approve, R reject, ← → photos, Esc close. The photo
 // shown can be rotated, made the main one or deleted before deciding.
 // WhatsApp button for one seller: all their approved posts in one message.
+// A seller marked "No WhatsApp" gets a Call button instead.
 function SendButton({ seller, onSent, label }) {
   const { items } = seller;
   const sent = items.every((a) => a.sent);
+  if (seller.noWa) {
+    return <a href={`tel:${seller.phone}`} onClick={() => onSent(items)} className={`${btn(sent ? "outline" : "dark", "sm")} shrink-0`}>{sent ? "Called" : "Call"}</a>;
+  }
   return (
     <a href={waLink(seller.phone, seller.message ?? combinedApprovalMessage(items))} target="_blank" rel="noopener noreferrer"
       onClick={() => onSent(items)} className={`${btn(sent ? "outline" : "wa", "sm")} shrink-0`}>
@@ -50,6 +54,9 @@ export default function ReviewMode({ queue, onClose }) {
   const [trimming, setTrimming] = useState(false); // cutting the photo itself, not the story frame
   const upload = useImageUpload();
   const live = useQuery(api.products.getAll);
+  const accounts = useQuery(api.users.getAll);
+  const noWaPhones = useMemo(() => new Set((accounts ?? []).filter((s) => s.noWhatsapp).map((s) => waNumber(s.phone))), [accounts]);
+  const isNoWa = (phone) => !!phone && noWaPhones.has(waNumber(phone));
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState({ approved: 0, rejected: 0 });
@@ -82,7 +89,7 @@ export default function ReviewMode({ queue, onClose }) {
   for (const a of [...approvedList].reverse()) {
     const key = waNumber(a.sellerPhone);
     let s = sellers.find((x) => x.key === key);
-    if (!s) sellers.push(s = { key, name: a.sellerName, phone: a.sellerPhone, items: [] });
+    if (!s) sellers.push(s = { key, name: a.sellerName, phone: a.sellerPhone, noWa: isNoWa(a.sellerPhone), items: [] });
     s.items.push(a);
   }
   // One message per seller and reason: their posts rejected for the same
@@ -92,7 +99,7 @@ export default function ReviewMode({ queue, onClose }) {
   for (const a of [...rejectedList].reverse()) {
     const key = `${waNumber(a.sellerPhone)}|${reasonKey(a.reason)}|${a.sent ? "sent" : "new"}`;
     let g = rejections.find((x) => x.key === key);
-    if (!g) rejections.push(g = { key, name: a.sellerName, phone: a.sellerPhone, reason: a.reason, items: [] });
+    if (!g) rejections.push(g = { key, name: a.sellerName, phone: a.sellerPhone, noWa: isNoWa(a.sellerPhone), reason: a.reason, items: [] });
     g.items.push(a);
   }
   for (const g of rejections) g.message = rejectionMessage(g.items, g.reason);
@@ -447,7 +454,10 @@ export default function ReviewMode({ queue, onClose }) {
                 </div>}
                 <div className="rounded-xl border border-adm-line bg-adm-surface px-3 py-2.5 flex items-center gap-3">
                   <div className="flex-1 min-w-0">
-                    <p className="text-[13.5px] font-semibold truncate">{p.sellerName}</p>
+                    <p className="flex items-center gap-1.5 min-w-0">
+                      <bdi className="text-[13.5px] font-semibold truncate">{p.sellerName}</bdi>
+                      {isNoWa(p.sellerPhone) && <NoWhatsappTag />}
+                    </p>
                     <p className="text-[12px] text-adm-soft tabular-nums" dir="ltr">{fmtPhone(p.sellerPhone)}</p>
                   </div>
                 </div>
