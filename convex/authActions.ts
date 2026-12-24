@@ -7,6 +7,7 @@ import { action } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { vsCreate, vsValidateOtp, type VsMethod, type VsLanguage } from "./verifyspeed";
 import { pxlSendOtp, pxlVerifyOtp } from "./pixelence";
+import { isValidPhone } from "./otpLimits";
 
 // Pixelence verify returns a status string; map it to the error codes OtpLogin
 // already understands (errorFor in OtpLogin.jsx).
@@ -14,10 +15,11 @@ function pxlErrorCode(status: string): string {
   switch (status) {
     case "expired":
     case "canceled":
+    case "too_many_attempts": // this code is used up: ask for a new one
       return "OTP_EXPIRED";
     case "already_used":
       return "OTP_ALREADY_VERIFIED";
-    default: // invalid | too_many_attempts | not_found
+    default: // invalid | not_found
       return "OTP_INVALID";
   }
 }
@@ -67,7 +69,10 @@ async function mintSessionJwt(claims: {
 }
 
 // Step 1 — send an OTP. VerifySpeed delivers the code over the chosen channel.
-// clientIpv4 is injected by the Worker route from the real client IP.
+// Only our website may ask (src/routes/api/auth.send-otp.ts): it knows the
+// visitor's real address, which the limits need, and proves itself with
+// OTP_GATE_SECRET. While that isn't set on this deployment, direct calls still
+// work but the address is ignored.
 // Each number gets a limited number of codes per hour (otpLimits.ts); past it
 // this throws ConvexError { code: "OTP_LIMIT", retryAfterMs } without sending.
 export const sendOtp = action({
@@ -76,13 +81,22 @@ export const sendOtp = action({
     phoneNumber: v.string(),
     language: v.optional(languageValidator),
     clientIpv4: v.string(),
+    gateSecret: v.optional(v.string()),
   },
   returns: v.object({ verificationKey: v.string(), methodName: v.string() }),
   handler: async (
     ctx,
     args,
   ): Promise<{ verificationKey: string; methodName: string }> => {
-    const slot = await ctx.runMutation(internal.otpLimits.takeSendSlot, { phone: args.phoneNumber });
+    const gated = !!process.env.OTP_GATE_SECRET;
+    if (gated && !secretMatches(args.gateSecret ?? "", process.env.OTP_GATE_SECRET)) {
+      throw new ConvexError({ code: "NOT_ALLOWED" });
+    }
+    if (!isValidPhone(args.phoneNumber)) throw new ConvexError({ code: "BAD_PHONE" });
+    const slot = await ctx.runMutation(internal.otpLimits.takeSendSlot, {
+      phone: args.phoneNumber,
+      visitor: gated ? args.clientIpv4 : undefined,
+    });
     if (!slot.ok) {
       throw new ConvexError({ code: "OTP_LIMIT", retryAfterMs: slot.retryAfterMs });
     }
@@ -160,10 +174,11 @@ export const verifyOtp = action({
   }> => {
     // A Pixelence (WhatsApp) code is recognised by its stored requestId → phone
     // mapping. The phone comes from that row, never from the client.
-    const pxl = await ctx.runQuery(internal.pixelenceOtp.lookupRequest, {
+    const pxl = await ctx.runMutation(internal.pixelenceOtp.takeTry, {
       requestId: verificationKey,
     });
     if (pxl) {
+      if (!pxl.allowed) return { ok: false, errorCode: "OTP_EXPIRED" };
       const pxlResult = await pxlVerifyOtp({ requestId: verificationKey, code });
       if (!pxlResult.verified) {
         return { ok: false, errorCode: pxlErrorCode(pxlResult.status) };
@@ -260,10 +275,11 @@ export const verifyOtpForPhoneChange = action({
     };
 
     // Pixelence (WhatsApp) path: the verified phone is the one we stored at send.
-    const pxl = await ctx.runQuery(internal.pixelenceOtp.lookupRequest, {
+    const pxl = await ctx.runMutation(internal.pixelenceOtp.takeTry, {
       requestId: verificationKey,
     });
     if (pxl) {
+      if (!pxl.allowed) return { ok: false, errorCode: "OTP_EXPIRED" };
       const pxlResult = await pxlVerifyOtp({ requestId: verificationKey, code });
       if (!pxlResult.verified) {
         return { ok: false, errorCode: pxlErrorCode(pxlResult.status) };
@@ -291,8 +307,7 @@ export const verifyOtpForPhoneChange = action({
 
 // Compares digests, so the check takes the same time for any input. With no
 // secret set, everyone is refused.
-function isMockAuthSecret(secret: string): boolean {
-  const expected = process.env.MOCK_AUTH_SECRET;
+function secretMatches(secret: string, expected: string | undefined): boolean {
   if (!expected) return false;
   const digest = (value: string) => createHash("sha256").update(value).digest();
   return timingSafeEqual(digest(secret), digest(expected));
@@ -312,7 +327,7 @@ export const mockLogin = action({
     if (process.env.ALLOW_MOCK_AUTH !== "true") {
       throw new Error("Mock authentication is disabled");
     }
-    if (!isMockAuthSecret(secret)) {
+    if (!secretMatches(secret, process.env.MOCK_AUTH_SECRET)) {
       throw new Error("MOCK_AUTH_SECRET is missing or does not match");
     }
 
