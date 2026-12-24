@@ -11,6 +11,7 @@
     "deploy:prod": "node scripts/assert-ci.mjs && CLOUDFLARE_USE_DASHBOARD_ENV=true CLOUDFLARE_ENV=production CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false vite build --mode production && wrangler deploy --env production",
     "cf-typegen": "wrangler types",
     "typecheck": "tsc --noEmit",
+    "test": "node tests/run.mjs",
     "check:i18n": "node scripts/check-translations.mjs",
     "check:privacy": "node scripts/check-public-product.mjs",
     "convex": "convex dev",
