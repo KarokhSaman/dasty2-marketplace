@@ -28,6 +28,11 @@ function allowedHost(hostname: string): boolean {
   )
 }
 
+// Whoever uploads a file picks its content type, and this route answers from the
+// site's own origin. Only these plain image types may pass: an SVG opened as a
+// page would run its scripts here, with the visitor's session.
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
 export const Route = createFileRoute('/api/photo')({
   server: {
     handlers: {
@@ -43,8 +48,8 @@ export const Route = createFileRoute('/api/photo')({
           return new Response('Not a product photo', { status: 403 })
         }
         const res = await fetch(url.toString())
-        const type = res.headers.get('content-type') ?? ''
-        if (!res.ok || !type.startsWith('image/')) {
+        const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+        if (!res.ok || !PHOTO_TYPES.includes(type)) {
           return new Response('Photo not found', { status: 404 })
         }
         return new Response(res.body, {
