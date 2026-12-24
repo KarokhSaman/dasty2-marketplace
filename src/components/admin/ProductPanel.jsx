@@ -20,10 +20,11 @@ import { useProductActions } from "@/components/admin/useProductActions";
 import { actionLabel } from "@/components/admin/logActions";
 import { approvalMessage } from "@/components/admin/approvalMessage";
 import { rejectionMessage, REASON_SEPARATOR } from "@/components/admin/rejectionMessage";
+import SellerPanel from "@/components/admin/SellerPanel";
 import ConnectBuyer, { BuyerLeads } from "@/components/admin/ConnectBuyer";
 import { thankYouMessage } from "@/components/admin/buyerMessages";
 import {
-  Panel, StatusChip, StoreTag, Code, SectionTitle, Segmented, Switch, ConfirmBox, AmountInput, Avatar, Thumb,
+  Panel, StatusChip, StoreTag, NoWhatsappTag, Code, SectionTitle, Segmented, Switch, ConfirmBox, AmountInput, Avatar, Thumb,
   btn, fmtIQD, inputCls, labelCls, useToast, useCopy, waLink, waUsername, ltrPhone, fmtPhone,
   IconRotate, IconStar, IconTrash, IconCheck, IconX, IconCopy, IconWhatsApp, IconExternal, IconCrop, IconChevron, IconScissors,
 } from "@/components/admin/ui";
@@ -412,7 +413,7 @@ export function StoryCropSheet({ url, saved, onClose, onSave }) {
 // A paid sale: the same short thank-you to the seller and to the buyer. The
 // app doesn't know which connected buyer bought it, so each buyer with a
 // number gets their own button; Copy message covers the rest.
-function ThankYouRow({ product: p }) {
+function ThankYouRow({ product: p, noWa }) {
   const leads = useQuery(api.leads.listForProduct, { id: p._id });
   const copy = useCopy();
   const text = thankYouMessage();
@@ -422,7 +423,7 @@ function ThankYouRow({ product: p }) {
     <div className="mt-3 rounded-xl border border-adm-line bg-adm-surface p-3 space-y-2">
       <p className="text-[12.5px] font-semibold">Thank-you message</p>
       <div className="grid grid-cols-2 gap-2">
-        {p.sellerPhone && (
+        {p.sellerPhone && !noWa && (
           <a href={waLink(p.sellerPhone, text)} target="_blank" rel="noopener noreferrer" className={`${btn("wa", "sm")} col-span-2`}>
             <IconWhatsApp className="w-4 h-4" /> Send to seller
           </a>
@@ -658,7 +659,10 @@ function SponsorBox({ product, actions, toast }) {
 
 // Everything about one product in one place. `product` comes live from the
 // products list, so changes show straight away.
-export default function ProductPanel({ product, onClose }) {
+// `onOpenSeller` is for pages where the seller's account is already open
+// underneath; without it the account opens on top of this panel. `onLeave`
+// closes everything when a link here goes to another page.
+export default function ProductPanel({ product, onClose, onOpenSeller, onLeave = onClose }) {
   const actions = useProductActions();
   const toast = useToast();
   const copy = useCopy();
@@ -674,6 +678,9 @@ export default function ProductPanel({ product, onClose }) {
   const sellers = useQuery(api.users.getAll);
   const stores = useQuery(api.stores.listAll);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sellerOpen, setSellerOpen] = useState(false);
+  const [otherId, setOtherId] = useState(null); // another product, opened from the seller's account
+  const allProducts = useQuery(api.products.getAll, sellerOpen ? {} : "skip");
 
   // Editable details
   const [title, setTitle] = useState("");
@@ -687,7 +694,7 @@ export default function ProductPanel({ product, onClose }) {
     if (!product) return;
     setTitle(product.title); setCategory(product.category); setBrand(product.brand ?? "");
     setCondition(product.storeId ? "new" : product.condition); setDescription(product.description ?? "");
-    setPrice(shownPrice(product)); setNextStatus(null); setConfirmDelete(false);
+    setPrice(shownPrice(product)); setNextStatus(null); setConfirmDelete(false); setSellerOpen(false); setOtherId(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -731,8 +738,13 @@ export default function ProductPanel({ product, onClose }) {
     : (sellers ?? []).find((sl) => sl._id === p.sellerId);
   const isOwnStock = dealSource?.feeMode === "own";
   const main = p.mainPhotoIndex ?? 0;
+  const seller = (sellers ?? []).find((sl) => sl._id === p.sellerId);
+  const noWa = !!seller?.noWhatsapp;
+  const other = otherId && allProducts?.find((x) => x._id === otherId);
+  const SellerBlock = seller ? "button" : "div";
 
   return (
+    <>
     <Panel open onClose={onClose} wide
       leading={<Thumb src={p.photos?.[main]} size={44} />}
       title={p.title}
@@ -816,7 +828,7 @@ export default function ProductPanel({ product, onClose }) {
         {(p.status === "sold" || p.status === "paid") && !nextStatus && (
           p.feeReceiptUrl ? <FeeReceiptRow product={p} toast={toast} /> : <LinkReceiptRow product={p} actions={actions} toast={toast} />
         )}
-        {p.status === "paid" && !nextStatus && <ThankYouRow product={p} />}
+        {p.status === "paid" && !nextStatus && <ThankYouRow product={p} noWa={noWa} />}
         {p.status === "rejected" && !nextStatus && p.notes && (
           <p className="mt-2 text-[12.5px] text-st-rejected bg-st-rejected-bg rounded-xl px-3 py-2">{p.notes}</p>
         )}
@@ -943,33 +955,40 @@ export default function ProductPanel({ product, onClose }) {
       <section>
         <SectionTitle>Seller</SectionTitle>
         <div className="rounded-2xl border border-adm-line bg-adm-surface p-3.5 space-y-3">
-          <div className="flex items-center gap-3">
+          <div><SellerBlock {...(seller && { type: "button", onClick: () => (onOpenSeller ? onOpenSeller(p.sellerId) : setSellerOpen(true)), "aria-label": `Open ${p.sellerName}'s account` })}
+            className={`w-full flex items-center gap-3 text-start ${seller ? "rounded-xl -mx-1.5 px-1.5 py-1 box-content hover:bg-adm-sunk active:bg-adm-sunk" : ""}`}>
             <Avatar name={p.sellerName} />
             <div className="flex-1 min-w-0">
               {/* The seller's name and the store's name are often in different
                   scripts (Arabic and English), so each gets its own line and
                   its own direction instead of being joined with "·". */}
-              <p className="text-[14px] font-semibold truncate"><bdi>{p.sellerName}</bdi></p>
+              <p className="flex items-center gap-1.5 min-w-0">
+                <bdi className="text-[14px] font-semibold truncate">{p.sellerName}</bdi>
+                {noWa && <NoWhatsappTag />}
+              </p>
               {p.storeName && (
                 <p className="flex items-center gap-1.5 min-w-0 my-0.5">
                   <StoreTag />
                   <bdi className="text-[13px] font-semibold text-adm-ink truncate">{p.storeName}</bdi>
                 </p>
               )}
-              <p className="text-[12.5px] text-adm-soft tabular-nums" dir="ltr">{fmtPhone(p.sellerPhone)}</p>
+              <p className="text-[12.5px] text-adm-soft"><span dir="ltr" className="tabular-nums">{fmtPhone(p.sellerPhone)}</span></p>
               {(p.city || p.sellerAddress) && <p className="text-[12px] text-adm-fade truncate">{p.city}{p.sellerAddress ? `, ${p.sellerAddress}` : ""}</p>}
             </div>
-          </div>
+            {seller && <IconChevron className="w-4 h-4 shrink-0 text-adm-fade rtl:rotate-180" />}
+          </SellerBlock></div>
           {p.sellerPhone && (
             <div className="grid grid-cols-2 gap-2">
-              <a href={waLink(p.sellerPhone)} target="_blank" rel="noopener noreferrer" className={btn("wa")}><IconWhatsApp className="w-4 h-4" /> WhatsApp</a>
+              {noWa
+                ? <a href={`tel:${p.sellerPhone}`} className={btn("dark")}>Call</a>
+                : <a href={waLink(p.sellerPhone)} target="_blank" rel="noopener noreferrer" className={btn("wa")}><IconWhatsApp className="w-4 h-4" /> WhatsApp</a>}
               <button type="button" onClick={() => copy(`${m.adminContact()} ${ltrPhone(p.sellerPhone)}`, "Number copied")} className={btn("outline")}><IconCopy className="w-4 h-4" /> {m.copyNumber()}</button>
-              {p.status === "approved" && (
+              {p.status === "approved" && !noWa && (
                 <a href={waLink(p.sellerPhone, approvalMessage(p))} target="_blank" rel="noopener noreferrer" className={`${btn("wa")} col-span-2`}>
                   <IconWhatsApp className="w-4 h-4" /> Send approval message
                 </a>
               )}
-              {p.status === "rejected" && p.notes && (
+              {p.status === "rejected" && p.notes && !noWa && (
                 <a href={waLink(p.sellerPhone, rejectionMessage(p, p.notes))} target="_blank" rel="noopener noreferrer" className={`${btn("wa")} col-span-2`}>
                   <IconWhatsApp className="w-4 h-4" /> Send rejection message
                 </a>
@@ -987,7 +1006,7 @@ export default function ProductPanel({ product, onClose }) {
               ) : null}
             </div>
           )}
-          <Link to="/admin/products" search={{ tab: "all", sellerId: p.sellerId }} onClick={onClose} className="block text-[12.5px] font-semibold text-adm-accent">
+          <Link to="/admin/products" search={{ tab: "all", sellerId: p.sellerId }} onClick={onLeave} className="block text-[12.5px] font-semibold text-adm-accent">
             All products from this seller →
           </Link>
         </div>
@@ -1017,5 +1036,11 @@ export default function ProductPanel({ product, onClose }) {
         </ol>
       </section>
     </Panel>
+    {sellerOpen && seller && allProducts && stores && (
+      <SellerPanel seller={seller} products={allProducts} sellers={sellers} stores={stores} onClose={() => setSellerOpen(false)} onLeave={onLeave}
+        onOpenProduct={(pid) => (pid === p._id ? setSellerOpen(false) : setOtherId(pid))} />
+    )}
+    {other && <ProductPanel product={other} onClose={() => setOtherId(null)} onOpenSeller={() => setOtherId(null)} onLeave={onLeave} />}
+    </>
   );
 }

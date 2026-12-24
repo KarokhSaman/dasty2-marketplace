@@ -33,7 +33,9 @@ const MODES = [
 
 // Everything about one seller: contact, what they owe, their fee deal, stores,
 // products and account settings.
-export default function SellerPanel({ seller: s, products, sellers, stores, onClose, onOpenProduct }) {
+// `onLeave` runs when a link here goes to another page; it closes whatever is
+// open underneath too (the product this was opened from).
+export default function SellerPanel({ seller: s, products, sellers, stores, onClose, onOpenProduct, onLeave = onClose }) {
   const setActive = useMutation(api.users.setActive);
   const setRole = useMutation(api.users.setRole);
   const deleteSeller = useMutation(api.users.deleteSeller);
@@ -145,7 +147,7 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
         {stat("Fees paid", fmtIQD(earned))}
       </div>
       {owes > 0 && (
-        <Link to="/admin/fees" onClick={onClose} className={`${btn("outline")} w-full`}>Collect {fmtIQD(owes)} IQD in Fees to collect →</Link>
+        <Link to="/admin/fees" onClick={onLeave} className={`${btn("outline")} w-full`}>Collect {fmtIQD(owes)} IQD in Fees to collect →</Link>
       )}
 
       <section>
@@ -179,7 +181,7 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
 
       <section>
         <SectionTitle action={mine.length > 5 && (
-          <Link to="/admin/products" search={{ tab: "all", sellerId: s._id }} onClick={onClose} className="text-[12.5px] font-semibold text-adm-accent">See all {mine.length}</Link>
+          <Link to="/admin/products" search={{ tab: "all", sellerId: s._id }} onClick={onLeave} className="text-[12.5px] font-semibold text-adm-accent">See all {mine.length}</Link>
         )}>{m.adminProducts()} · {mine.length}</SectionTitle>
         {mine.length ? (
           <RowList>{mine.slice(0, 5).map((p) => <ProductRow key={p._id} product={p} compact onOpen={(x) => onOpenProduct(x._id)} />)}</RowList>

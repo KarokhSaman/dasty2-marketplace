@@ -8,7 +8,7 @@ import ProductPanel from "@/components/admin/ProductPanel";
 import { RowList } from "@/components/admin/ProductRow";
 import CustomSelect from "@/components/ui/CustomSelect";
 import { ago } from "@/components/admin/followUps";
-import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, Empty, Skeleton, fmtPhone, waLink, IconWhatsApp } from "@/components/admin/ui";
+import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, NoWhatsappTag, Empty, Skeleton, fmtPhone, waLink, IconWhatsApp } from "@/components/admin/ui";
 
 const SORTS = [
   { value: "newest", label: "Newest" },
@@ -112,7 +112,7 @@ export default function AdminSellersPage() {
                 <span className="text-[14.5px] font-semibold truncate">{s.name || "Unnamed"}</span>
                 {s.hasStore && <StoreTag />}
                 {s.feeMode && s.feeMode !== "default" && <span className="h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-pending-bg text-st-pending inline-flex items-center">{feeDeal(s)}</span>}
-                {s.noWhatsapp && <span className="h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-delete-bg text-st-delete inline-flex items-center">No WhatsApp</span>}
+                {s.noWhatsapp && <NoWhatsappTag />}
                 {!s.isActive && <span className="h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-rejected-bg text-st-rejected inline-flex items-center">{m.adminInactive()}</span>}
               </div>
               <p className="text-[12px] text-adm-fade mt-0.5 truncate"><span dir="ltr" className="tabular-nums">{fmtPhone(s.phone)}</span>{s.city ? ` · ${s.city}` : ""}</p>
@@ -140,7 +140,7 @@ export default function AdminSellersPage() {
       </RowList>
 
       {open && <SellerPanel seller={open} products={products} sellers={sellers} stores={stores} onClose={() => setOpenId(null)} onOpenProduct={setProductId} />}
-      {product && <ProductPanel product={product} onClose={() => setProductId(null)} />}
+      {product && <ProductPanel product={product} onClose={() => setProductId(null)} onOpenSeller={(id) => { setOpenId(id); setProductId(null); }} />}
     </div>
   );
 }

@@ -71,6 +71,11 @@ export function StoreTag() {
   return <span className="inline-flex items-center h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-adm-navy text-white">{m.storeFlag()}</span>;
 }
 
+// Set by hand on the seller's account: call them, WhatsApp won't reach them.
+export function NoWhatsappTag() {
+  return <span className="inline-flex items-center h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-delete-bg text-st-delete whitespace-nowrap shrink-0">No WhatsApp</span>;
+}
+
 export function Code({ children }) {
   return <span dir="ltr" className="font-mono text-[11px] text-adm-soft bg-adm-sunk px-1.5 py-px rounded-[5px] whitespace-nowrap shrink-0">{children}</span>;
 }
@@ -299,6 +304,9 @@ export function useCopy() {
 }
 
 // ── Panel: bottom sheet on phones, side panel on laptops ─
+// Open panels, the top one last: Escape closes only that one.
+const openPanels = [];
+
 export function Panel({ open, onClose, title, subtitle, leading, children, footer, wide = false, short = false, closeOnBackdrop = true }) {
   const [mounted, setMounted] = useState(false);
   const startY = useRef(null);
@@ -306,9 +314,17 @@ export function Panel({ open, onClose, title, subtitle, leading, children, foote
   const [drag, setDrag] = useState(0);
   useEffect(() => setMounted(true), []);
 
+  const self = useRef({});
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    const me = self.current;
+    openPanels.push(me);
+    return () => { openPanels.splice(openPanels.indexOf(me), 1); };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => { if (e.key === "Escape" && openPanels.at(-1) === self.current) onClose?.(); };
     document.addEventListener("keydown", onKey);
     setDrag(0);
     return () => { document.removeEventListener("keydown", onKey); };
