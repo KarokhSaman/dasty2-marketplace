@@ -20,13 +20,14 @@ import {
   requireAdmin,
   requireCurrentSeller,
 } from "./auth";
+import { logProductAction } from "./adminLogs";
 import { resolveProfit } from "./fees";
 import { checkTextLengths, oneLine, MAX_PENDING, MAX_POSTS_PER_DAY } from "./limits";
 import { r2 } from "./r2";
 import { issueSeq } from "./seq";
 import { priceInfo, todayBaghdad, type StoreDiscount } from "./discount";
 
-type PublicProduct = Omit<Doc<"products">, "sellerId" | "sellerName" | "sellerPhone" | "profit" | "soldFromId" | "deleteRequestedAt" | "deleteRequestReason" | "deleteRequestFrom" | "offerId" | "soldReportedAt" | "feeReceiptUrl" | "feeReceiptAt" | "leadCount" | "lastLeadAt" | "followUpAt" | "availabilityCheckedAt" | "soldElsewhereAt" | "notes" | "approvedBy" | "storeId"> & { isStore: boolean };
+type PublicProduct = Omit<Doc<"products">, "sellerId" | "sellerName" | "sellerPhone" | "profit" | "soldFromId" | "deleteRequestedAt" | "deleteRequestReason" | "deleteRequestFrom" | "offerId" | "offerDropped" | "editCount" | "soldReportedAt" | "feeReceiptUrl" | "feeReceiptAt" | "leadCount" | "lastLeadAt" | "followUpAt" | "availabilityCheckedAt" | "soldElsewhereAt" | "notes" | "approvedBy" | "storeId"> & { isStore: boolean };
 
 const publicProductValidator = v.object({
   _id: v.id("products"),
@@ -70,6 +71,8 @@ const toPublic = ({
   deleteRequestReason: _deleteRequestReason,
   deleteRequestFrom: _deleteRequestFrom,
   offerId: _offerId,
+  offerDropped: _offerDropped,
+  editCount: _editCount,
   soldReportedAt: _soldReportedAt,
   feeReceiptUrl: _feeReceiptUrl,
   feeReceiptAt: _feeReceiptAt,
@@ -238,8 +241,9 @@ async function toPublicWithDiscounts(
 // after this one ended — never changes which offer applies. Products posted
 // before offerId was recorded fall back to a still-active offer whose dates cover
 // the posting day (switched-off offers are ignored, since we can't tell whether
-// they applied).
+// they applied). A change of category after the offer ended drops it for good.
 async function postingOffer(ctx: QueryCtx, product: Doc<"products">): Promise<Doc<"offers"> | null> {
+  if (product.offerDropped) return null;
   if (product.offerId) return await ctx.db.get(product.offerId);
   const day = product.dateAdded.slice(0, 10);
   const offers = await ctx.db
@@ -248,6 +252,20 @@ async function postingOffer(ctx: QueryCtx, product: Doc<"products">): Promise<Do
     .collect();
   return offers.find((o) => o.startDate <= day && o.endDate >= day) ?? null;
 }
+
+// Switched off by an admin, or past its last day.
+const offerEnded = (offer: Doc<"offers">) =>
+  !offer.isActive || offer.endDate < new Date().toISOString().slice(0, 10);
+
+// `reviewedEdit` is the version of the listing on the admin's screen. Missing
+// from pages that were already open when it was added.
+function checkReviewedVersion(product: Doc<"products">, reviewedEdit: number | undefined) {
+  if (reviewedEdit !== undefined && reviewedEdit !== (product.editCount ?? 0)) {
+    throw new ConvexError("The seller changed this listing meanwhile. Check the new version, then try again.");
+  }
+}
+
+const iqd = (n: number) => `${n.toLocaleString("en-US")} IQD`;
 
 // Price actually paid and the fee on it, when a store discount applies. An
 // explicit price (set by the admin) wins; otherwise a running discount sets it.
@@ -829,12 +847,24 @@ export const add = mutation({
   },
 });
 
+// What the log calls each change of status.
+const STATUS_ACTIONS: Record<Doc<"products">["status"], string> = {
+  approved: "approved",
+  rejected: "rejected",
+  pending: "status_changed_to_pending",
+  sold: "marked_sold",
+  paid: "marked_paid",
+  deletion_requested: "status_changed_to_deletion_requested",
+  sold_elsewhere: "sold_elsewhere",
+};
+
 export const updateStatus = mutation({
   args: {
     id: v.id("products"),
     status: productStatusValidator,
+    // Not used: the server knows who the admin is. Pages already open send it.
     approvedBy: v.optional(v.string()),
-    approvedAt: v.optional(v.string()),
+    reviewedEdit: v.optional(v.number()),
     notes: v.optional(v.string()),
     dateSold: v.optional(v.string()),
     // Price the buyer actually paid, when it differs from the listed price.
@@ -842,10 +872,11 @@ export const updateStatus = mutation({
     // Our profit on a sale from our own stock (seller feeMode "own").
     ownProfit: v.optional(v.number()),
   },
-  handler: async (ctx, { id, salePrice, ownProfit, ...fields }) => {
-    await requireAdmin(ctx);
+  handler: async (ctx, { id, salePrice, ownProfit, approvedBy: _approvedBy, reviewedEdit, ...fields }) => {
+    const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new Error("Product not found");
+    if (fields.status === "approved") checkReviewedVersion(product, reviewedEdit);
     const patch: Record<string, unknown> = Object.fromEntries(
       Object.entries(fields).filter(([, value]) => value !== undefined),
     );
@@ -854,6 +885,7 @@ export const updateStatus = mutation({
     // editing a listing doesn't bump it back to the top.
     if (fields.status === "approved") {
       patch.approvedAt = product.approvedAt ?? new Date().toISOString();
+      patch.approvedBy = user!.email || user!.name;
     }
     if (fields.status === "sold" || fields.status === "paid") {
       Object.assign(patch, await saleTerms(ctx, product, salePrice));
@@ -879,6 +911,12 @@ export const updateStatus = mutation({
     }
     await ctx.db.patch(id, patch);
     if (dropsReceipt) await deleteUnusedReceipts(ctx, [product.feeReceiptUrl]);
+    const saleNotes = [
+      salePrice !== undefined && salePrice !== product.price ? `Sale price ${iqd(salePrice)}` : null,
+      ownProfit !== undefined ? `Our profit ${iqd(ownProfit)}` : null,
+    ].filter(Boolean).join(" · ");
+    await logProductAction(ctx, user!, STATUS_ACTIONS[fields.status], product,
+      (stillSold ? saleNotes : fields.notes) || undefined);
   },
 });
 
@@ -949,7 +987,7 @@ export const markFeesPaid = mutation({
   args: { ids: v.array(v.id("products")) },
   returns: v.null(),
   handler: async (ctx, { ids }) => {
-    await requireAdmin(ctx);
+    const { user } = await requireAdmin(ctx);
     if (ids.length === 0) throw new ConvexError("Tick the sales that were paid");
     const paid: Doc<"products">[] = [];
     for (const id of ids) {
@@ -967,6 +1005,7 @@ export const markFeesPaid = mutation({
         soldReportedAt: undefined,
         followUpAt: undefined,
       });
+      await logProductAction(ctx, user!, "marked_paid", product);
     }
     const receipts = new Set(paid.map((p) => p.feeReceiptUrl).filter(Boolean));
     if (receipts.size === 0) return null;
@@ -1020,7 +1059,7 @@ export const markUnitSold = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { id, status, salePrice, ownProfit }) => {
-    await requireAdmin(ctx);
+    const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new Error("Product not found");
     if (product.status !== "approved") throw new Error("Only approved products can be sold");
@@ -1041,6 +1080,7 @@ export const markUnitSold = mutation({
     });
     // A unit sold answers the buyer follow-up; the next buyer starts a new one.
     await ctx.db.patch(id, { stock: stock - 1, soldReportedAt: undefined, followUpAt: undefined });
+    await logProductAction(ctx, user!, STATUS_ACTIONS[status], product, `1 unit, ${stock - 1} left`);
     return null;
   },
 });
@@ -1052,7 +1092,7 @@ export const returnUnit = mutation({
   args: { id: v.id("products") },
   returns: v.null(),
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    const { user } = await requireAdmin(ctx);
     const unit = await ctx.db.get(id);
     if (!unit || !unit.soldFromId) throw new Error("Not a sold unit of a stocked product");
     if (unit.status !== "sold" && unit.status !== "paid") {
@@ -1070,6 +1110,7 @@ export const returnUnit = mutation({
         ...(await listingTerms(ctx, unit)),
       });
     }
+    await logProductAction(ctx, user!, "unit_returned", unit, "Unit returned to stock");
     return null;
   },
 });
@@ -1091,12 +1132,15 @@ export const adminUpdateDetails = mutation({
     condition: conditionValidator,
     description: v.string(),
     price: v.optional(v.number()),
+    reviewedEdit: v.optional(v.number()),
   },
   returns: v.null(),
-  handler: async (ctx, { id, title, category, brand, condition, description, price }) => {
-    await requireAdmin(ctx);
+  handler: async (ctx, { id, title, category, brand, condition, description, price, reviewedEdit }) => {
+    const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
+    // Saving over an edit the admin hasn't seen would undo it.
+    checkReviewedVersion(product, reviewedEdit);
     if (!oneLine(title)) throw new ConvexError("Title is required");
     checkTextLengths({ title, description, brand });
 
@@ -1126,14 +1170,20 @@ export const adminUpdateDetails = mutation({
       }
     }
 
-    await ctx.db.patch(id, {
+    const details = {
       title: oneLine(title),
       category,
       brand: brand?.trim() || undefined,
-      condition: product.storeId ? "new" : condition,
+      condition: product.storeId ? ("new" as const) : condition,
       description: description.trim(),
-      ...pricePatch,
-    });
+    };
+    await ctx.db.patch(id, { ...details, ...pricePatch });
+    const changed: string[] = (["title", "category", "brand", "condition", "description"] as const)
+      .filter((k) => (product[k] ?? "") !== (details[k] ?? ""));
+    if (price !== undefined && price !== current) {
+      changed.push(`${sold ? "sale price" : "price"} ${current.toLocaleString("en-US")} → ${iqd(price)}`);
+    }
+    if (changed.length) await logProductAction(ctx, user!, "details_changed", product, `Changed: ${changed.join(", ")}`);
     return null;
   },
 });
@@ -1154,7 +1204,7 @@ export const getById = query({
     const offer = await postingOffer(ctx, product);
     return {
       ...(isAdmin ? product : pick(product, OWN_PRODUCT_FIELDS)),
-      postingOffer: offer ? { title: offer.title, type: offer.type, flatFeeAmount: offer.flatFeeAmount } : null,
+      postingOffer: offer ? { title: offer.title, type: offer.type, flatFeeAmount: offer.flatFeeAmount, ended: offerEnded(offer) } : null,
     };
   },
 });
@@ -1189,13 +1239,19 @@ export const sellerUpdate = mutation({
     }
     // The fee follows the offer from the day the product was first posted, so
     // editing an older product during an offer doesn't give it the offer's fee.
-    const profit = resolveProfit(fields.price, store ?? seller, await postingOffer(ctx, product));
+    // Another category means another item, so that no longer counts once the offer
+    // has ended. The form (ProductForm.jsx) shows the fee by the same rule.
+    const offer = await postingOffer(ctx, product);
+    const dropsOffer = !!offer && fields.category !== product.category && offerEnded(offer);
+    const profit = resolveProfit(fields.price, store ?? seller, dropsOffer ? null : offer);
     await ctx.db.patch(id, {
       ...fields,
       condition: store ? "new" : fields.condition,
       storeId,
       ...(store?.city ? { city: store.city } : {}),
       profit,
+      ...(dropsOffer ? { offerDropped: true } : {}),
+      editCount: (product.editCount ?? 0) + 1,
       status: "pending",
       storyCrop: keptStoryCrop(product.storyCrop, fields.photos),
       // The main photo is the admin's choice: keep it if that photo is still
@@ -1226,12 +1282,14 @@ export const sellerUpdate = mutation({
     });
     const oldPhotoCount = product.photos?.length ?? 0;
     const newPhotoCount = fields.photos?.length ?? 0;
-    let photoNotes = "";
+    const notes: string[] = [];
     if (newPhotoCount > oldPhotoCount) {
-      photoNotes = `Added ${newPhotoCount - oldPhotoCount} photo(s)`;
+      notes.push(`Added ${newPhotoCount - oldPhotoCount} photo(s)`);
     } else if (newPhotoCount < oldPhotoCount) {
-      photoNotes = `Removed ${oldPhotoCount - newPhotoCount} photo(s)`;
+      notes.push(`Removed ${oldPhotoCount - newPhotoCount} photo(s)`);
     }
+    if (fields.category !== product.category) notes.push(`Category: ${product.category} → ${fields.category}`);
+    if (dropsOffer) notes.push(`"${offer.title}" had ended, normal fee now`);
     await ctx.db.insert("adminLogs", {
       action: "product_edited",
       productId: id.toString(),
@@ -1239,7 +1297,7 @@ export const sellerUpdate = mutation({
       productCode: product.seq,
       sellerName: product.sellerName,
       price: fields.price,
-      notes: photoNotes || undefined,
+      notes: notes.join(" · ") || undefined,
       createdAt: new Date().toISOString(),
     });
     return null;
@@ -1343,7 +1401,7 @@ export const resolveDeleteRequest = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { id, action }) => {
-    await requireAdmin(ctx);
+    const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
     if (product.status !== "deletion_requested") {
@@ -1351,6 +1409,7 @@ export const resolveDeleteRequest = mutation({
     }
     if (action === "approve") {
       await deleteProductData(ctx, product);
+      await logProductAction(ctx, user!, "deleted", product, "Deletion request approved");
     } else if (action === "reject") {
       await ctx.db.patch(id, {
         status: product.deleteRequestFrom ?? "approved",
@@ -1358,6 +1417,7 @@ export const resolveDeleteRequest = mutation({
         deleteRequestReason: undefined,
         deleteRequestFrom: undefined,
       });
+      await logProductAction(ctx, user!, "delete_rejected", product, "Deletion request declined");
     } else {
       if (product.deleteRequestFrom === "pending" || product.deleteRequestFrom === "rejected") {
         throw new ConvexError("This product was never approved, so it cannot be marked sold.");
@@ -1373,6 +1433,7 @@ export const resolveDeleteRequest = mutation({
         deleteRequestFrom: undefined,
         ...(await saleTerms(ctx, product)),
       });
+      await logProductAction(ctx, user!, "marked_sold", product, "From a deletion request");
     }
     return null;
   },
@@ -1408,7 +1469,7 @@ export const adminUpdatePhotos = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { id, photos, mainPhotoIndex }) => {
-    await requireAdmin(ctx);
+    const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
     const patch: any = {};
@@ -1427,6 +1488,18 @@ export const adminUpdatePhotos = mutation({
       patch.mainPhotoIndex = mainPhotoIndex;
     }
     await ctx.db.patch(id, patch);
+    if (photos !== undefined) {
+      const added = photos.filter((photo) => !product.photos.includes(photo)).length;
+      if (added) {
+        await logProductAction(ctx, user!, "photo_added", product, added === 1 ? "1 photo added" : `${added} photos added`);
+      }
+      const removed = product.photos.flatMap((photo, i) => (photos.includes(photo) ? [] : [i + 1]));
+      if (removed.length) {
+        await logProductAction(ctx, user!, "photo_removed", product, `Photo ${removed.join(", ")} removed`);
+      }
+    } else if (mainPhotoIndex !== undefined) {
+      await logProductAction(ctx, user!, "main_photo_set", product, `Photo ${mainPhotoIndex + 1} set as main`);
+    }
     return null;
   },
 });
@@ -1443,7 +1516,7 @@ export const adminSetStoryCrop = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { id, crop }) => {
-    await requireAdmin(ctx);
+    const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
     if (crop) {
@@ -1456,6 +1529,7 @@ export const adminSetStoryCrop = mutation({
       }
     }
     await ctx.db.patch(id, { storyCrop: crop ?? undefined });
+    await logProductAction(ctx, user!, crop ? "story_crop_set" : "story_crop_cleared", product);
     return null;
   },
 });
@@ -1469,10 +1543,12 @@ export const adminReplacePhoto = mutation({
     index: v.number(),
     oldUrl: v.string(),
     newUrl: v.string(),
+    // For the log: quarter turns when it was rotated, otherwise it was cropped.
+    turns: v.optional(v.number()),
   },
   returns: v.null(),
-  handler: async (ctx, { id, index, oldUrl, newUrl }) => {
-    await requireAdmin(ctx);
+  handler: async (ctx, { id, index, oldUrl, newUrl, turns }) => {
+    const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
     if (product.photos[index] !== oldUrl) {
@@ -1482,6 +1558,8 @@ export const adminReplacePhoto = mutation({
     photos[index] = newUrl;
     await ctx.db.patch(id, { photos, storyCrop: keptStoryCrop(product.storyCrop, photos) });
     if (!photos.includes(oldUrl)) await deleteUnusedR2Files(ctx, [oldUrl]);
+    await logProductAction(ctx, user!, turns ? "photo_rotated" : "photo_cropped", product,
+      turns ? `Photo ${index + 1} rotated ${turns * 90}°` : `Photo ${index + 1} cropped`);
     return null;
   },
 });
@@ -1494,7 +1572,9 @@ export const setFeatured = mutation({
     featuredPosition:  v.optional(v.number()), // 1-10 or undefined
   },
   handler: async (ctx, { id, featured, featuredUntil, featuredPosition }) => {
-    await requireAdmin(ctx);
+    const { user } = await requireAdmin(ctx);
+    const product = await ctx.db.get(id);
+    if (!product) throw new ConvexError("Product not found");
     const validatedPosition = featuredPosition && featuredPosition >= 1 && featuredPosition <= 10 ? featuredPosition : undefined;
     await ctx.db.patch(id, {
       featured,
@@ -1502,6 +1582,11 @@ export const setFeatured = mutation({
       featuredAt: featured ? new Date().toISOString() : undefined,
       featuredPosition: featured ? validatedPosition : undefined,
     });
+    const notes = [
+      featuredUntil ? `Until ${featuredUntil}` : "No end date",
+      validatedPosition ? `Position #${validatedPosition}` : null,
+    ].filter(Boolean).join(" · ");
+    await logProductAction(ctx, user!, featured ? "featured" : "unfeatured", product, featured ? notes : undefined);
   },
 });
 

@@ -10,6 +10,7 @@ import {
   requireCurrentUser,
   requireSuperAdmin,
 } from "./auth";
+import { logAccountAction } from "./adminLogs";
 import { checkTextLengths, oneLine } from "./limits";
 import { phoneChange } from "./phoneHistory";
 import { feeModeValidator, userRoleValidator } from "./types";
@@ -164,10 +165,11 @@ export const completeSellerProfile = mutation({
 export const setActive = mutation({
   args: { id: v.id("users"), isActive: v.boolean() },
   handler: async (ctx, { id, isActive }) => {
-    await requireAdmin(ctx);
+    const { user: admin } = await requireAdmin(ctx);
     const user = await ctx.db.get(id);
     if (!user || user.role !== "seller") throw new Error("User not found");
     await ctx.db.patch(id, { isActive });
+    await logAccountAction(ctx, admin!, isActive ? "seller_activated" : "seller_deactivated", user);
   },
 });
 
@@ -179,7 +181,7 @@ export const setFeeArrangement = mutation({
   },
   returns: v.null(),
   handler: async (ctx, { id, feeMode, feeValue }) => {
-    await requireAdmin(ctx);
+    const { user: admin } = await requireAdmin(ctx);
     const user = await ctx.db.get(id);
     if (!user || user.role !== "seller") throw new Error("User not found");
 
@@ -198,6 +200,14 @@ export const setFeeArrangement = mutation({
       feeMode: feeMode === "default" ? undefined : feeMode,
       feeValue: hasValue ? feeValue : undefined,
     });
+    // The same words as the seller's panel (feeDeal in SellerPanel.jsx).
+    const deal =
+      feeMode === "flat" ? `Flat ${feeValue!.toLocaleString("en-US")} IQD`
+      : feeMode === "percentage" ? `${feeValue}% of price`
+      : feeMode === "none" ? "No service fee"
+      : feeMode === "own" ? "Our own stock"
+      : "Normal price table";
+    await logAccountAction(ctx, admin!, "seller_fee_changed", user, deal);
     return null;
   },
 });
@@ -235,6 +245,13 @@ export const setRole = mutation({
     }
 
     await ctx.db.patch(id, { role });
+    if (role === targetUser.role) return;
+    const action =
+      role === "seller" ? "admin_demoted_to_seller"
+      : role === "super_admin" ? "admin_promoted_to_super_admin"
+      : targetUser.role === "super_admin" ? "super_admin_demoted_to_admin"
+      : "seller_promoted_to_admin";
+    await logAccountAction(ctx, actingUser, action, targetUser);
   },
 });
 
@@ -403,7 +420,7 @@ export const setVerifiedPhone = internalMutation({
 export const deleteSeller = mutation({
   args: { id: v.id("users") },
   handler: async (ctx, { id }) => {
-    await requireAdmin(ctx);
+    const { user: admin } = await requireAdmin(ctx);
     const user = await ctx.db.get(id);
     if (!user || user.role !== "seller") throw new Error("User not found");
 
@@ -436,6 +453,7 @@ export const deleteSeller = mutation({
       .collect();
     for (const store of linkedStores) await ctx.db.patch(store._id, { linkedUserId: undefined });
     await ctx.db.delete(id);
+    await logAccountAction(ctx, admin!, "seller_deleted", user);
   },
 });
 
@@ -484,5 +502,6 @@ export const deleteAdmin = mutation({
     for (const n of adminNotifs) await ctx.db.delete(n._id);
 
     await ctx.db.delete(id);
+    await logAccountAction(ctx, actingUser!, "admin_deleted", targetAdmin);
   },
 });

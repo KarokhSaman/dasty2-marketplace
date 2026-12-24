@@ -18,6 +18,7 @@ import { useImageUpload } from "@/lib/useImageUpload";
 import { errorMessage } from "@/lib/errors";
 import { photoProps } from "@/lib/images";
 import { useProductActions } from "@/components/admin/useProductActions";
+import { useReviewedEdit } from "@/components/admin/useReviewedEdit";
 import { actionLabel } from "@/components/admin/logActions";
 import { approvalMessage } from "@/components/admin/approvalMessage";
 import { rejectionMessage, REASON_SEPARATOR } from "@/components/admin/rejectionMessage";
@@ -607,7 +608,7 @@ function SponsorBox({ product, actions, toast }) {
     setBusy(true);
     try {
       const until = len.days ? new Date(Date.now() + len.days * 864e5).toISOString().slice(0, 10) : undefined;
-      await actions.sponsor(product, { until, position: pos, label: len.label });
+      await actions.sponsor(product, { until, position: pos });
       toast("Sponsored");
       setOpen(false);
     } catch (err) { toast(errorMessage(err, "Could not sponsor"), "error"); } finally { setBusy(false); }
@@ -665,6 +666,7 @@ function SponsorBox({ product, actions, toast }) {
 // closes everything when a link here goes to another page.
 export default function ProductPanel({ product, onClose, onOpenSeller, onLeave = onClose }) {
   const actions = useProductActions();
+  const review = useReviewedEdit(product);
   const toast = useToast();
   const copy = useCopy();
   const history = useQuery(api.adminLogs.getByProduct, product ? { productId: product._id } : "skip") ?? [];
@@ -691,11 +693,14 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState(0);
   const id = product?._id;
-  useEffect(() => {
-    if (!product) return;
+  const fillDetails = () => {
     setTitle(product.title); setCategory(product.category); setBrand(product.brand ?? "");
     setCondition(product.storeId ? "new" : product.condition); setDescription(product.description ?? "");
-    setPrice(shownPrice(product)); setNextStatus(null); setConfirmDelete(false); setSellerOpen(false); setOtherId(null);
+    setPrice(shownPrice(product));
+  };
+  useEffect(() => {
+    if (!product) return;
+    fillDetails(); setNextStatus(null); setConfirmDelete(false); setSellerOpen(false); setOtherId(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -725,7 +730,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
 
   async function saveDetails() {
     if (!title.trim()) { toast("Title is required", "error"); return; }
-    await run(() => actions.saveDetails(p, { title: title.trim(), category, brand: brand || undefined, condition, description: description.trim(), price }), "Changes saved");
+    await run(() => actions.saveDetails(p, { title: title.trim(), category, brand: brand || undefined, condition, description: description.trim(), price }, review.reviewedEdit), "Changes saved");
   }
 
   const discount = priceInfo(p);
@@ -763,7 +768,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
             </a>
           )}
           <div className="flex-1" />
-          <button type="button" onClick={saveDetails} disabled={!dirty || busy} className={`${btn("dark", "lg")} min-w-[140px]`}>Save changes</button>
+          <button type="button" onClick={saveDetails} disabled={!dirty || busy || review.changed} className={`${btn("dark", "lg")} min-w-[140px]`}>Save changes</button>
         </>
       }
     >
@@ -771,6 +776,13 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
         <ConfirmBox title="Delete this product?" text="It is removed for good, with its photos. This can't be undone." confirmLabel="Delete product" busy={busy}
           onCancel={() => setConfirmDelete(false)}
           onConfirm={() => run(async () => { await actions.remove(p); onClose(); }, "Product deleted")} />
+      )}
+
+      {review.changed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-st-pending-bg px-4 py-3">
+          <p className="flex-1 min-w-[160px] text-[13px] font-semibold">The seller changed this product while you had it open. Load the new version before you save or approve it.</p>
+          <button type="button" onClick={() => { review.accept(); fillDetails(); setNextStatus(null); }} className={`${btn("dark", "sm")} shrink-0`}>Load it</button>
+        </div>
       )}
 
       {p.soldReportedAt && p.status === "approved" && (
@@ -866,7 +878,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
                 : "It is hidden from the site until approved again."}
               confirmLabel={nextStatus === "approved" ? m.adminApprove() : "Move to pending"}
               onCancel={() => setNextStatus(null)}
-              onConfirm={() => run(() => (nextStatus === "approved" ? actions.makeLive(p) : actions.setPending(p)), nextStatus === "approved" ? "Live, seller notified" : "Moved to pending")} />
+              onConfirm={() => run(() => (nextStatus === "approved" ? actions.makeLive(p, review.reviewedEdit) : actions.setPending(p)), nextStatus === "approved" ? "Live, seller notified" : "Moved to pending")} />
           </div>
         )}
       </section>

@@ -1,8 +1,50 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireAdmin } from "./auth";
 
+// Admin actions are logged on the server, inside the mutation that does them, so
+// an action can't happen without its entry and an entry can't be made up.
+export async function logProductAction(
+  ctx: MutationCtx,
+  admin: Doc<"users">,
+  action: string,
+  product: Doc<"products">,
+  notes?: string,
+) {
+  await ctx.db.insert("adminLogs", {
+    action,
+    productId: product._id.toString(),
+    productTitle: product.title,
+    productCode: product.seq,
+    sellerName: product.sellerName,
+    price: product.price,
+    notes,
+    adminName: admin.name,
+    createdAt: new Date().toISOString(),
+  });
+}
+
+// `account` is the seller or admin it was done to.
+export async function logAccountAction(
+  ctx: MutationCtx,
+  admin: Doc<"users">,
+  action: string,
+  account: Doc<"users">,
+  notes?: string,
+) {
+  await ctx.db.insert("adminLogs", {
+    action,
+    sellerName: account.name,
+    notes: notes ?? (account.email || undefined),
+    adminName: admin.name,
+    createdAt: new Date().toISOString(),
+  });
+}
+
+// Does nothing. Admin pages that were already open when the server took over the
+// log still call it after each action. Nothing in the app does, so it can go later.
 export const create = mutation({
   args: {
     action:       v.string(),
@@ -13,14 +55,10 @@ export const create = mutation({
     price:        v.optional(v.number()),
     notes:        v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    const { user } = await requireAdmin(ctx);
-
-    await ctx.db.insert("adminLogs", {
-      ...args,
-      adminName: user!.name,
-      createdAt: new Date().toISOString(),
-    });
+  returns: v.null(),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    return null;
   },
 });
 

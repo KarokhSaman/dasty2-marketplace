@@ -399,6 +399,7 @@
   "titleSuggestion": "اقتراح:",
   "youReceive": "ستحصل على",
   "offerAppliedTitle": "العرض مطبق: {title}",
+  "offerEndedCategory": "انتهى عرض «{title}». عند تغيير الفئة تُطبَّق الرسوم العادية.",
   "optionalLabel": "اختياري",
   "previewTitle": "كيف سيراه المشترون",
   "previewSub": "يظهر في الصفحة الرئيسية بعد الموافقة عليه، عادة خلال بضع ساعات.",

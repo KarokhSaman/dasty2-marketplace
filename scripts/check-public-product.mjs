@@ -33,7 +33,7 @@ const PUBLIC_FIELDS = new Set([
 const MUST_DROP = [
   'sellerId', 'sellerName', 'sellerPhone', 'profit', 'notes', 'approvedBy',
   'feeReceiptUrl', 'feeReceiptAt',
-  'storeId', 'offerId', 'soldFromId', 'leadCount', 'lastLeadAt', 'followUpAt',
+  'storeId', 'offerId', 'offerDropped', 'editCount', 'soldFromId', 'leadCount', 'lastLeadAt', 'followUpAt',
   'availabilityCheckedAt', 'soldReportedAt', 'soldElsewhereAt',
   'deleteRequestedAt', 'deleteRequestReason', 'deleteRequestFrom',
 ]

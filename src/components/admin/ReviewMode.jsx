@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/errors";
 import { photoProps } from "@/lib/images";
 import { lockScroll } from "@/lib/scrollLock";
 import { useProductActions } from "@/components/admin/useProductActions";
+import { useReviewedEdit } from "@/components/admin/useReviewedEdit";
 import { RejectBox } from "@/components/admin/ProductPanel";
 import CustomSelect from "@/components/ui/CustomSelect";
 import { CATEGORY_CONFIG } from "@/lib/categories";
@@ -82,6 +83,7 @@ export default function ReviewMode({ queue, onClose }) {
   const byId = Object.fromEntries(queue.map((p) => [p._id, p]));
   for (const x of live ?? []) if (byId[x._id]) byId[x._id] = x;
   const p = byId[ids[index]];
+  const review = useReviewedEdit(p);
   const total = ids.length;
 
   // One row and one message per seller.
@@ -140,7 +142,7 @@ export default function ReviewMode({ queue, onClose }) {
     await actions.saveDetails(p, {
       title: draft.title.trim(), category: draft.category, brand: draft.brand || undefined,
       condition: draft.condition, description: draft.description.trim(), price: p.price,
-    });
+    }, review.reviewedEdit);
   }
   useEffect(() => { setTurns(0); setConfirmDel(false); }, [photo]);
   const count = p?.photos?.length ?? 0;
@@ -165,11 +167,16 @@ export default function ReviewMode({ queue, onClose }) {
 
   async function decide(kind, reason) {
     if (!p || busy) return;
+    if (kind === "approve" && review.changed) {
+      setDx(0);
+      toast("The seller changed this post. Check the new version first.", "error");
+      return;
+    }
     setBusy(true);
     try {
       if (kind === "approve" && dirty) await saveDraft();
       if (kind === "approve") {
-        await actions.approve(p);
+        await actions.approve(p, review.reviewedEdit);
         if (p.sellerPhone) setApprovedList((list) => [{ id: p._id, seq: p.seq, title: p.title, sellerName: p.sellerName, sellerPhone: p.sellerPhone, sent: false }, ...list]);
       }
       else {
@@ -252,6 +259,13 @@ export default function ReviewMode({ queue, onClose }) {
           <p className="flex-1 min-w-[140px] text-[12.5px] font-semibold">{unsentSellers} {unsentSellers === 1 ? "seller" : "sellers"} not messaged yet</p>
           {p && <button type="button" onClick={() => { setIndex(total); setLeaving(false); }} className={`${btn("dark", "sm")} shrink-0`}>See messages</button>}
           <button type="button" onClick={onClose} className={`${btn("outline", "sm")} shrink-0`}>Close anyway</button>
+        </div>
+      )}
+
+      {review.changed && (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 border-b border-adm-line bg-st-pending-bg shrink-0">
+          <p className="flex-1 min-w-[140px] text-[12.5px] font-semibold">The seller just changed this post. Check the new version before you approve it.</p>
+          <button type="button" onClick={() => { review.accept(); setEditing(false); setDraft(null); }} className={`${btn("dark", "sm")} shrink-0`}>I checked it</button>
         </div>
       )}
 

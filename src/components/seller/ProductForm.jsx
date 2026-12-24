@@ -120,8 +120,12 @@ export default function ProductForm({ initial, seller, activeOffer, submitLabel,
   const digitStyle = /[٠-٩۰-۹]/.test(price) ? "ckb" : "en";
   const feeSource = selectableStores.find((s) => s._id === storeId) ?? seller;
   const customFee = !!feeSource?.feeMode && feeSource.feeMode !== "default";
-  const fee = resolveProfit(priceNum, feeSource, activeOffer ?? null);
-  const offerHit = priceNum >= 5000 && !customFee && offerAppliesTo(activeOffer, priceNum);
+  // Another category means another item: it no longer gets the fee of an offer that
+  // has ended. The server follows the same rule (products.sellerUpdate).
+  const losesOffer = !!activeOffer?.ended && category !== initial?.category;
+  const offer = losesOffer ? null : activeOffer ?? null;
+  const fee = resolveProfit(priceNum, feeSource, offer);
+  const offerHit = priceNum >= 5000 && !customFee && offerAppliesTo(offer, priceNum);
 
   const brandChoices = category ? getBrandChoices(category, brand, brandCounts) : [];
   const suggestion = category ? [brand && brand !== OTHER_BRAND ? brand : null, getCategoryLabel(category, locale)].filter(Boolean).join(" ") : "";
@@ -271,7 +275,10 @@ export default function ProductForm({ initial, seller, activeOffer, submitLabel,
                 </p>
               </div>
             </div>
-            {offerHit && <p className="mt-2 rounded-xl bg-st-approved-bg text-st-approved text-[12.5px] font-bold px-3 py-2">✓ {m.offerAppliedTitle({ title: activeOffer.title })}</p>}
+            {offerHit && <p className="mt-2 rounded-xl bg-st-approved-bg text-st-approved text-[12.5px] font-bold px-3 py-2">✓ {m.offerAppliedTitle({ title: offer.title })}</p>}
+            {losesOffer && !customFee && offerAppliesTo(activeOffer, priceNum) && (
+              <p className="mt-2 rounded-xl bg-st-pending-bg text-st-pending text-[12.5px] font-bold px-3 py-2">{m.offerEndedCategory({ title: activeOffer.title })}</p>
+            )}
           </>
         ) : <p className="text-[12px] text-adm-fade mt-1.5">{m.priceRange()}</p>}
       </Section>
