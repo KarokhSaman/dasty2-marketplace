@@ -34,15 +34,22 @@ Local Vite builds expose clearly labeled mock seller/admin buttons on their
 login pages. Enable the backend half only on the Convex development deployment:
 
 ```bash
+npx convex env set MOCK_AUTH_SECRET "$(openssl rand -hex 32)"
 npx convex env set ALLOW_MOCK_AUTH true
+npx convex env get MOCK_AUTH_SECRET
 ```
+
+Put the printed value in `.env.local` as `MOCK_AUTH_SECRET`. Anyone who knows the
+backend's address can call its functions, so `mockLogin` refuses callers without
+this secret. Never give it a `VITE_` name or set it on a deployed Worker.
 
 The deterministic identities are the mock seller (`+9647000000001`) and
 `Codex QA Admin` (`+9647000000002`). They have no passwords. Each mock seller
 login resets that seller to the registration-only state and opens the
 complete-profile step; the mock admin stays ready to use. The UI/API route is
 compiled out of production behavior, and Convex independently rejects the
-shortcut unless the flag is explicitly enabled.
+shortcut unless the flag is explicitly enabled and the secret matches. Turning the
+flag off also ends every mock session.
 
 ## Deployment
 

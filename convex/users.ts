@@ -4,6 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import {
   getCurrentSeller as getCurrentSellerFromAuth,
   getCurrentUser,
+  MOCK_PHONES,
   requireAdmin,
   requireCurrentSeller,
   requireCurrentUser,
@@ -16,10 +17,10 @@ const mockRoleValidator = v.union(v.literal("seller"), v.literal("admin"));
 
 const MOCK_USERS = {
   seller: {
-    phone: "+9647000000001",
+    phone: MOCK_PHONES.seller,
   },
   admin: {
-    phone: "+9647000000002",
+    phone: MOCK_PHONES.admin,
     email: "admin.mock@dasty2.local",
     name: "Codex QA Admin",
     city: "Erbil",

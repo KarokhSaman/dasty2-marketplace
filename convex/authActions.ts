@@ -1,5 +1,6 @@
 "use node";
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { ConvexError, v } from "convex/values";
 import { SignJWT, importPKCS8 } from "jose";
 import { action } from "./_generated/server";
@@ -36,6 +37,7 @@ async function mintSessionJwt(claims: {
   userId: string;
   phone: string;
   role: string;
+  mock?: boolean; // test account session, see isRefusedMockSession in auth.ts
 }): Promise<string> {
   const b64 = process.env.JWT_PRIVATE_KEY;
   if (!b64) throw new Error("JWT_PRIVATE_KEY is not set");
@@ -48,7 +50,11 @@ async function mintSessionJwt(claims: {
   const key = await importPKCS8(pem, "RS256");
   const kid = (JSON.parse(jwks).keys?.[0]?.kid ?? undefined) as string | undefined;
 
-  return await new SignJWT({ phone: claims.phone, role: claims.role })
+  return await new SignJWT({
+    phone: claims.phone,
+    role: claims.role,
+    ...(claims.mock ? { mock: true } : {}),
+  })
     .setProtectedHeader({ alg: "RS256", kid })
     .setIssuer(issuer)
     .setAudience("convex")
@@ -207,10 +213,12 @@ export const refreshSession = action({
   handler: async (ctx): Promise<{ jwt: string } | null> => {
     const user = await ctx.runQuery(api.users.getCurrent, {});
     if (!user || !user.isActive) return null;
+    const identity = await ctx.auth.getUserIdentity();
     const jwt = await mintSessionJwt({
       userId: user._id,
       phone: user.phone,
       role: user.role,
+      mock: !!identity?.mock,
     });
     return { jwt };
   },
@@ -281,21 +289,35 @@ export const verifyOtpForPhoneChange = action({
   },
 });
 
+// Compares digests, so the check takes the same time for any input. With no
+// secret set, everyone is refused.
+function isMockAuthSecret(secret: string): boolean {
+  const expected = process.env.MOCK_AUTH_SECRET;
+  if (!expected) return false;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(secret), digest(expected));
+}
+
 // Development-only shortcut used by the local browser QA flow. Both this action
 // and the internal mutation it calls require an explicit Convex environment flag.
+// Anyone who knows the backend's address can call this action, so the caller
+// must also know MOCK_AUTH_SECRET.
 export const mockLogin = action({
-  args: { role: mockRoleValidator },
+  args: { role: mockRoleValidator, secret: v.string() },
   returns: v.object({
     jwt: v.string(),
     role: mockRoleValidator,
   }),
-  handler: async (ctx, { role }): Promise<{ jwt: string; role: "seller" | "admin" }> => {
+  handler: async (ctx, { role, secret }): Promise<{ jwt: string; role: "seller" | "admin" }> => {
     if (process.env.ALLOW_MOCK_AUTH !== "true") {
       throw new Error("Mock authentication is disabled");
     }
+    if (!isMockAuthSecret(secret)) {
+      throw new Error("MOCK_AUTH_SECRET is missing or does not match");
+    }
 
     const mockUser = await ctx.runMutation(internal.users.upsertMockUser, { role });
-    const jwt = await mintSessionJwt(mockUser);
+    const jwt = await mintSessionJwt({ ...mockUser, mock: true });
     return { jwt, role };
   },
 });

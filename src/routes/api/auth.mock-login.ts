@@ -32,7 +32,7 @@ export const Route = createFileRoute('/api/auth/mock-login')({
         try {
           const result = await fetchAction(
             api.authActions.mockLogin,
-            { role },
+            { role, secret: process.env.MOCK_AUTH_SECRET ?? '' },
             convexServerOptions(),
           )
           setSessionCookie(request, result.jwt)
