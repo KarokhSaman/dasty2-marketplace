@@ -1477,9 +1477,11 @@ export const setFeatured = mutation({
   },
 });
 
-// Automatically unfeatured products with expired featuredUntil dates
-export const cleanupExpiredFeatured = mutation({
+// Ends sponsorships whose featuredUntil date has passed. Internal: only the
+// daily job in crons.ts runs it.
+export const cleanupExpiredFeatured = internalMutation({
   args: {},
+  returns: v.object({ unfeatureCount: v.number(), today: v.string() }),
   handler: async (ctx) => {
     const today = new Date().toISOString().slice(0, 10);
     console.log(`[Cleanup] Running at ${today}`);

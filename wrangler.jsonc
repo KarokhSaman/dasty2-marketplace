@@ -14,8 +14,10 @@
     "required": ["RESEND_API_KEY", "MOCK_AUTH_SECRET", "OTP_GATE_SECRET"]
   },
   "upload_source_maps": true,
+  // Empty on purpose: scheduled jobs run in Convex (convex/crons.ts). Leaving
+  // this out would keep the old Worker schedule running.
   "triggers": {
-    "crons": ["0 22 * * *"]
+    "crons": []
   },
   "observability": {
     "enabled": true,

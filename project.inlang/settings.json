@@ -3,7 +3,7 @@
   "baseLocale": "ckb",
   "locales": ["en", "ckb", "ar"],
   "modules": [
-    "https://cdn.jsdelivr.net/npm/@inlang/plugin-message-format@latest/dist/index.js"
+    "./vendor/inlang-plugin-message-format/index.js"
   ],
   "plugin.inlang.messageFormat": {
     "pathPattern": "./messages/{locale}.json"

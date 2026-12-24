@@ -4,8 +4,6 @@ import {
 } from '@tanstack/react-start/server'
 import { paraglideMiddleware } from '@/paraglide/server'
 import { hardenResponse } from '@/lib/security'
-import { ConvexClient } from 'convex/browser'
-import { api } from '@/convex/_generated/api'
 import { firstVisitLanguage } from '@/lib/cityMatch'
 
 const fetch = createStartHandler(defaultStreamHandler)
@@ -122,18 +120,5 @@ export default {
       )
     }
     return hardened
-  },
-  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Run cleanup of expired featured products daily
-    try {
-      console.log('[Cron] Starting cleanup of expired featured products...')
-
-      const client = new ConvexClient(env.VITE_CONVEX_URL)
-      const result = await client.mutation(api.products.cleanupExpiredFeatured, {})
-
-      console.log(`[Cron] ✓ Unfeatured ${result.unfeatureCount} products`)
-    } catch (error) {
-      console.error('[Cron] ✗ Cleanup failed:', error)
-    }
   },
 }

@@ -11,6 +11,7 @@
 import type * as adminLogs from "../adminLogs.js";
 import type * as auth from "../auth.js";
 import type * as authActions from "../authActions.js";
+import type * as crons from "../crons.js";
 import type * as devUploads from "../devUploads.js";
 import type * as discount from "../discount.js";
 import type * as fees from "../fees.js";
@@ -49,6 +50,7 @@ declare const fullApi: ApiFromModules<{
   adminLogs: typeof adminLogs;
   auth: typeof auth;
   authActions: typeof authActions;
+  crons: typeof crons;
   devUploads: typeof devUploads;
   discount: typeof discount;
   fees: typeof fees;
