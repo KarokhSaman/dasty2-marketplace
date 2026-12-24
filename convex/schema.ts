@@ -5,6 +5,7 @@ import {
   conditionValidator,
   feeModeValidator,
   offerTypeValidator,
+  previousPhoneValidator,
   productStatusValidator,
   userRoleValidator,
 } from "./types";
@@ -129,6 +130,10 @@ export default defineSchema({
     // Set by the admin when this number has no WhatsApp (old SMS sign-ups),
     // so buyers can't reach the seller there and the admin calls instead.
     noWhatsapp: v.optional(v.boolean()),
+    // The seller's last few numbers, newest first (convex/phoneHistory.ts keeps
+    // at most 3). A backup for the admin only: never used to log in, and never
+    // given to a buyer.
+    previousPhones: v.optional(v.array(previousPhoneValidator)),
   })
     .index("by_role", ["role"])
     .index("by_role_and_isActive", ["role", "isActive"])

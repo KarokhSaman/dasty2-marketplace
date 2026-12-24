@@ -678,13 +678,17 @@ export const getAll = query({
       .query("users")
       .withIndex("by_role", (q) => q.eq("role", "seller"))
       .collect();
-    const addrMap  = new Map(sellers.map(s => [s._id.toString(), s.address ?? ""]));
+    const sellerMap = new Map(sellers.map(s => [s._id.toString(), s]));
     const stores   = await ctx.db.query("stores").collect();
     const storeMap = new Map(stores.map(st => [st._id.toString(), st.name]));
     const discounts = await loadStoreDiscounts(ctx);
     return products.map(p => ({
       ...p,
-      sellerAddress: addrMap.get(p.sellerId) ?? "",
+      // The product keeps the name and number from the day it was posted; the
+      // admin needs the ones on the seller's account now.
+      sellerName: sellerMap.get(p.sellerId)?.name || p.sellerName,
+      sellerPhone: sellerMap.get(p.sellerId)?.phone || p.sellerPhone,
+      sellerAddress: sellerMap.get(p.sellerId)?.address ?? "",
       storeName: p.storeId ? (storeMap.get(p.storeId.toString()) ?? "") : "",
       storeDiscount: p.storeId ? discounts.get(p.storeId) : undefined,
     }));

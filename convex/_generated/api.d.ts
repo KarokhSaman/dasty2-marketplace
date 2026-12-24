@@ -26,6 +26,7 @@ import type * as momStoriesAi from "../momStoriesAi.js";
 import type * as notifications from "../notifications.js";
 import type * as offers from "../offers.js";
 import type * as otpLimits from "../otpLimits.js";
+import type * as phoneHistory from "../phoneHistory.js";
 import type * as pixelence from "../pixelence.js";
 import type * as pixelenceOtp from "../pixelenceOtp.js";
 import type * as products from "../products.js";
@@ -62,6 +63,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   offers: typeof offers;
   otpLimits: typeof otpLimits;
+  phoneHistory: typeof phoneHistory;
   pixelence: typeof pixelence;
   pixelenceOtp: typeof pixelenceOtp;
   products: typeof products;

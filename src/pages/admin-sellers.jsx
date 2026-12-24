@@ -21,6 +21,10 @@ const joined = (iso) => {
   return d < 1 ? "joined today" : `joined ${d}d`;
 };
 
+// "0750 123", "750123" and "+964 750 123" all find +964750123…
+const phoneNeedle = (text) => (/^[\d\s+()-]+$/.test(text) ? text.replace(/\D/g, "").replace(/^(00964|964|0)/, "") : "");
+const oldPhoneMatch = (s, digits) => (digits.length >= 4 && !s.phone?.includes(digits) ? s.previousPhones?.find((x) => x.phone.includes(digits)) : null);
+
 export default function AdminSellersPage() {
   const search = useSearch({ strict: false }) ?? {};
   const sellers = useQuery(api.users.getAll);
@@ -62,15 +66,18 @@ export default function AdminSellersPage() {
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
+    const digits = phoneNeedle(needle);
     return rows.filter((s) =>
       (filter === "all" || (filter === "owes" && s.owes > 0) || (filter === "empty" && s.total === 0) || (filter === "stores" && s.hasStore) ||
         (filter === "custom" && s.feeMode && s.feeMode !== "default") || (filter === "off" && !s.isActive) || (filter === "noWa" && s.noWhatsapp)) &&
-      (!needle || [s.name, s.phone, s.email, s.city].some((v) => (v ?? "").toLowerCase().includes(needle))))
+      (!needle || [s.name, s.phone, s.email, s.city].some((v) => (v ?? "").toLowerCase().includes(needle)) ||
+        (digits && s.phone?.includes(digits)) || oldPhoneMatch(s, digits)))
       // rows come newest first; a stable sort keeps that order among ties
       .sort((a, b) => (sort === "live" ? b.live - a.live : sort === "sold" ? b.sold - a.sold : 0));
   }, [rows, q, filter, sort]);
 
   if (!sellers || !products || !stores) return <Skeleton rows={6} />;
+  const digits = phoneNeedle(q.trim());
   const open = rows.find((s) => s._id === openId) ?? null;
   const product = products.find((p) => p._id === productId) ?? null;
 
@@ -109,6 +116,7 @@ export default function AdminSellersPage() {
                 {!s.isActive && <span className="h-[18px] px-1.5 rounded-[5px] text-[10px] font-bold bg-st-rejected-bg text-st-rejected inline-flex items-center">{m.adminInactive()}</span>}
               </div>
               <p className="text-[12px] text-adm-fade mt-0.5 truncate"><span dir="ltr" className="tabular-nums">{fmtPhone(s.phone)}</span>{s.city ? ` · ${s.city}` : ""}</p>
+              {oldPhoneMatch(s, digits) && <p className="text-[12px] text-adm-soft mt-0.5">Old number <span dir="ltr" className="tabular-nums">{fmtPhone(oldPhoneMatch(s, digits).phone)}</span></p>}
               <p className="text-[11.5px] text-adm-soft mt-1 flex gap-3 whitespace-nowrap">
                 <span><b className="text-adm-ink tabular-nums">{s.live}</b> live</span>
                 <span><b className="text-adm-ink tabular-nums">{s.waiting}</b> waiting</span>
