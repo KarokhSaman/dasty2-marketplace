@@ -165,6 +165,7 @@ export const verifyOtp = action({
       await ctx.runMutation(internal.pixelenceOtp.clearRequest, { requestId: verificationKey });
       const upserted = await ctx.runMutation(internal.users.upsertUserByPhone, {
         phone: pxl.phone,
+        onWhatsapp: true,
       });
       const pxlJwt = await mintSessionJwt({
         userId: upserted.userId,
@@ -189,6 +190,7 @@ export const verifyOtp = action({
 
     const { userId, role } = await ctx.runMutation(internal.users.upsertUserByPhone, {
       phone,
+      onWhatsapp: false,
     });
     const jwt = await mintSessionJwt({ userId, phone, role });
     return { ok: true, userId, role, jwt };
@@ -238,10 +240,11 @@ export const verifyOtpForPhoneChange = action({
 
     // The number is saved here, on the server, from the verified code: the
     // browser never sends the number to save.
-    const save = async (verifiedPhone: string) => {
+    const save = async (verifiedPhone: string, onWhatsapp: boolean) => {
       const res = await ctx.runMutation(internal.users.setVerifiedPhone, {
         userId: me._id,
         newPhone: verifiedPhone,
+        onWhatsapp,
       });
       return res === "taken"
         ? { ok: false, errorCode: "PHONE_TAKEN" }
@@ -258,7 +261,7 @@ export const verifyOtpForPhoneChange = action({
         return { ok: false, errorCode: pxlErrorCode(pxlResult.status) };
       }
       await ctx.runMutation(internal.pixelenceOtp.clearRequest, { requestId: verificationKey });
-      return await save(pxl.phone);
+      return await save(pxl.phone, true);
     }
 
     const result = await vsValidateOtp({ code, verificationKey });
@@ -274,7 +277,7 @@ export const verifyOtpForPhoneChange = action({
     const phone = result.phoneNumber;
     if (!phone) return { ok: false, errorCode: "NO_PHONE" };
 
-    return await save(phone);
+    return await save(phone, false);
   },
 });
 

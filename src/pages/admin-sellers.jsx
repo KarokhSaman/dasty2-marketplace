@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useSearch } from "@tanstack/react-router";
 import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
@@ -7,8 +7,10 @@ import SellerPanel, { feeDeal } from "@/components/admin/SellerPanel";
 import ProductPanel from "@/components/admin/ProductPanel";
 import { RowList } from "@/components/admin/ProductRow";
 import CustomSelect from "@/components/ui/CustomSelect";
+import { whatsappState } from "@/components/admin/whatsappCheck";
+import { errorMessage } from "@/lib/errors";
 import { ago } from "@/components/admin/followUps";
-import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, NoWhatsappTag, Empty, Skeleton, fmtPhone, waLink, IconWhatsApp } from "@/components/admin/ui";
+import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, NoWhatsappTag, Empty, Skeleton, fmtPhone, waLink, btn, useToast, IconWhatsApp, IconCheck, IconX } from "@/components/admin/ui";
 
 const SORTS = [
   { value: "newest", label: "Newest" },
@@ -25,6 +27,9 @@ const joined = (iso) => {
 const phoneNeedle = (text) => (/^[\d\s+()-]+$/.test(text) ? text.replace(/\D/g, "").replace(/^(00964|964|0)/, "") : "");
 const oldPhoneMatch = (s, digits) => (digits.length >= 4 && !s.phone?.includes(digits) ? s.previousPhones?.find((x) => x.phone.includes(digits)) : null);
 
+// Active sellers whose number we don't know about yet.
+const unchecked = (s) => s.isActive && !!s.phone && whatsappState(s) === "unknown";
+
 export default function AdminSellersPage() {
   const search = useSearch({ strict: false }) ?? {};
   const sellers = useQuery(api.users.getAll);
@@ -35,6 +40,18 @@ export default function AdminSellersPage() {
   const [sort, setSort] = useState("newest");
   const [openId, setOpenId] = useState(search.seller ?? null);
   const [productId, setProductId] = useState(null);
+  const setNoWhatsapp = useMutation(api.users.adminSetNoWhatsapp);
+  const toast = useToast();
+  const [marking, setMarking] = useState(null); // seller being saved
+  const [lastMark, setLastMark] = useState(null); // { id, name, value } for Undo
+  async function mark(s, value) {
+    setMarking(s._id);
+    try {
+      await setNoWhatsapp({ id: s._id, value });
+      setLastMark(value === null ? null : { _id: s._id, name: s.name || fmtPhone(s.phone), value });
+    } catch (err) { toast(errorMessage(err, "Something went wrong"), "error"); }
+    finally { setMarking(null); }
+  }
 
   const rows = useMemo(() => {
     if (!sellers || !products || !stores) return [];
@@ -62,6 +79,7 @@ export default function AdminSellersPage() {
     custom: rows.filter((s) => s.feeMode && s.feeMode !== "default").length,
     off: rows.filter((s) => !s.isActive).length,
     noWa: rows.filter((s) => s.noWhatsapp).length,
+    checkWa: rows.filter(unchecked).length,
   }), [rows]);
 
   const list = useMemo(() => {
@@ -69,11 +87,13 @@ export default function AdminSellersPage() {
     const digits = phoneNeedle(needle);
     return rows.filter((s) =>
       (filter === "all" || (filter === "owes" && s.owes > 0) || (filter === "empty" && s.total === 0) || (filter === "stores" && s.hasStore) ||
-        (filter === "custom" && s.feeMode && s.feeMode !== "default") || (filter === "off" && !s.isActive) || (filter === "noWa" && s.noWhatsapp)) &&
+        (filter === "custom" && s.feeMode && s.feeMode !== "default") || (filter === "off" && !s.isActive) || (filter === "noWa" && s.noWhatsapp) || (filter === "checkWa" && unchecked(s))) &&
       (!needle || [s.name, s.phone, s.email, s.city].some((v) => (v ?? "").toLowerCase().includes(needle)) ||
         (digits && s.phone?.includes(digits)) || oldPhoneMatch(s, digits)))
       // rows come newest first; a stable sort keeps that order among ties
-      .sort((a, b) => (sort === "live" ? b.live - a.live : sort === "sold" ? b.sold - a.sold : 0));
+      .sort((a, b) => (sort === "live" ? b.live - a.live : sort === "sold" ? b.sold - a.sold
+        // To check: the sellers you need to reach come first.
+        : filter === "checkWa" ? (b.live > 0 || b.owes > 0) - (a.live > 0 || a.owes > 0) : 0));
   }, [rows, q, filter, sort]);
 
   if (!sellers || !products || !stores) return <Skeleton rows={6} />;
@@ -97,14 +117,28 @@ export default function AdminSellersPage() {
           { value: "stores", label: m.storesFilter(), count: counts.stores },
           { value: "custom", label: "Custom fee", count: counts.custom },
           { value: "noWa", label: "No WhatsApp", count: counts.noWa },
+          { value: "checkWa", label: "Check WhatsApp", count: counts.checkWa },
           { value: "off", label: m.adminInactive(), count: counts.off },
         ]} />
       </div>
 
+      {filter === "checkWa" && (
+        <div className="mb-3 space-y-2">
+          <p className="text-[12.5px] text-adm-soft">Open the chat. If the number has no WhatsApp, WhatsApp says so. You don't need to send anything. Then mark what you saw.</p>
+          {lastMark && (
+            <div className="flex items-center gap-3 rounded-xl bg-adm-sunk px-3 py-2">
+              <p className="flex-1 min-w-0 text-[12.5px] font-semibold truncate"><bdi>{lastMark.name}</bdi>: {lastMark.value ? "No WhatsApp" : "Has WhatsApp"}</p>
+              <button type="button" disabled={!!marking} onClick={() => mark(lastMark, null)} className="shrink-0 text-[12.5px] font-semibold text-adm-accent">Undo</button>
+            </div>
+          )}
+        </div>
+      )}
+
       <RowList>
         {list.length === 0 && <Empty>{m.adminNoSellers()}</Empty>}
         {list.map((s) => (
-          <div key={s._id} role="button" tabIndex={0} onClick={() => setOpenId(s._id)} onKeyDown={(e) => e.key === "Enter" && setOpenId(s._id)}
+          <div key={s._id}>
+          <div role="button" tabIndex={0} onClick={() => setOpenId(s._id)} onKeyDown={(e) => e.key === "Enter" && setOpenId(s._id)}
             className={`flex items-center gap-3 px-3 lg:px-4 py-3 min-h-[76px] cursor-pointer hover:bg-adm-sunk ${s.isActive ? "" : "opacity-55"}`}>
             <Avatar name={s.name} size={44} />
             <div className="flex-1 min-w-0">
@@ -124,7 +158,7 @@ export default function AdminSellersPage() {
                 {s.registeredAt && <span className="text-adm-fade">{joined(s.registeredAt)}</span>}
               </p>
             </div>
-            {s.phone && (s.noWhatsapp ? (
+            {filter !== "checkWa" && s.phone && (s.noWhatsapp ? (
               <a href={`tel:${s.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`Call ${s.name}`}
                 className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full border border-adm-line bg-adm-surface text-[12.5px] font-semibold text-adm-ink active:bg-adm-sunk">
                 Call
@@ -135,6 +169,14 @@ export default function AdminSellersPage() {
                 <IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Chat
               </a>
             ))}
+          </div>
+          {filter === "checkWa" && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 px-3 lg:px-4 pb-3">
+              <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" className={`${btn("outline")} max-sm:col-span-2`}><IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Open chat</a>
+              <button type="button" disabled={marking === s._id} onClick={() => mark(s, false)} className={btn("outline")}><IconCheck className="w-4 h-4 text-st-approved" /> Has WhatsApp</button>
+              <button type="button" disabled={marking === s._id} onClick={() => mark(s, true)} className={btn("outline")}><IconX className="w-4 h-4 text-st-delete" /> No WhatsApp</button>
+            </div>
+          )}
           </div>
         ))}
       </RowList>
