@@ -10,6 +10,7 @@ import {
   requireCurrentUser,
   requireSuperAdmin,
 } from "./auth";
+import { checkTextLengths } from "./limits";
 import { phoneChange } from "./phoneHistory";
 import { feeModeValidator, userRoleValidator } from "./types";
 
@@ -148,6 +149,7 @@ export const completeSellerProfile = mutation({
   handler: async (ctx, args): Promise<Doc<"users">["_id"]> => {
     const user = await requireCurrentUser(ctx);
     if (user.role !== "seller") throw new Error("Unauthorized");
+    checkTextLengths(args);
     await ctx.db.patch(user._id, {
       name: args.name,
       city: args.city,
@@ -287,6 +289,7 @@ export const updateProfile = mutation({
   returns: v.null(),
   handler: async (ctx, { name, city, address }) => {
     const seller = await requireCurrentSeller(ctx);
+    checkTextLengths({ name, city, address });
     const changes = [];
     if (seller.name !== name) changes.push("name");
     if (seller.city !== city) changes.push("city/address");

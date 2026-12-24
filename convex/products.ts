@@ -21,6 +21,7 @@ import {
   requireCurrentSeller,
 } from "./auth";
 import { resolveProfit } from "./fees";
+import { checkTextLengths, MAX_PENDING, MAX_POSTS_PER_DAY } from "./limits";
 import { r2 } from "./r2";
 import { issueSeq } from "./seq";
 import { priceInfo, todayBaghdad, type StoreDiscount } from "./discount";
@@ -85,14 +86,21 @@ const toPublic = ({
 
 function validateListingInput({
   title,
+  description,
+  brand,
+  notes,
   price,
   photos,
 }: {
   title: string;
+  description: string;
+  brand?: string;
+  notes?: string;
   price: number;
   photos: string[];
 }) {
   if (!title.trim()) throw new Error("Product title is required");
+  checkTextLengths({ title, description, brand, notes });
   if (!Number.isInteger(price) || price < 5_000) {
     throw new Error("Product price must be at least 5,000 IQD");
   }
@@ -105,6 +113,26 @@ function validateListingInput({
   }
   if (!photos.every(isUploadedPhoto)) {
     throw new ConvexError("Please remove the photos and add them again.");
+  }
+}
+
+// Stops one account from filling the review queue. The form shows its own
+// translated message for each code.
+async function checkPostingLimits(ctx: QueryCtx, seller: Doc<"users">) {
+  const sellerId = seller._id.toString();
+  const pending = await ctx.db
+    .query("products")
+    .withIndex("by_sellerId_and_status", (q) => q.eq("sellerId", sellerId).eq("status", "pending"))
+    .take(MAX_PENDING);
+  if (pending.length >= MAX_PENDING) throw new ConvexError({ code: "TOO_MANY_PENDING" });
+
+  const lastDay = await ctx.db
+    .query("products")
+    .withIndex("by_seller", (q) => q.eq("sellerId", sellerId).gt("_creationTime", Date.now() - 24 * 60 * 60 * 1000))
+    .take(500);
+  // A sold unit of a stocked product gets a row of its own; that isn't a post.
+  if (lastDay.filter((p) => !p.soldFromId).length >= MAX_POSTS_PER_DAY) {
+    throw new ConvexError({ code: "TOO_MANY_TODAY" });
   }
 }
 
@@ -730,6 +758,7 @@ export const add = mutation({
   handler: async (ctx, args) => {
     const seller = await requireCurrentSeller(ctx);
     validateListingInput(args);
+    await checkPostingLimits(ctx, seller);
     const { store, storeId } = await resolveStoreListing(ctx, seller, args.storeId, args.stock);
     // Check for active offer and adjust fee accordingly
     const today = new Date().toISOString().slice(0, 10);
@@ -1044,6 +1073,7 @@ export const adminUpdateDetails = mutation({
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
     if (!title.trim()) throw new ConvexError("Title is required");
+    checkTextLengths({ title, description, brand });
 
     let pricePatch: Partial<Doc<"products">> = {};
     const sold = product.status === "sold" || product.status === "paid";
@@ -1150,6 +1180,16 @@ export const sellerUpdate = mutation({
         return at > 0 ? at : undefined;
       })(),
     });
+    // Editing again before the admin has looked replaces the earlier notice, so
+    // the bell holds one unread notice per edited product.
+    const notices = await ctx.db
+      .query("notifications")
+      .withIndex("by_productId", (q) => q.eq("productId", id))
+      .order("desc")
+      .take(20);
+    for (const n of notices) {
+      if (n.sellerId === "ADMIN" && !n.read && n.message.startsWith("Product resubmitted")) await ctx.db.delete(n._id);
+    }
     await ctx.db.insert("notifications", {
       sellerId: "ADMIN",
       productId: id,

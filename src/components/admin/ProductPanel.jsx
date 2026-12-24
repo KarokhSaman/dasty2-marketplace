@@ -8,6 +8,7 @@ import CustomSelect from "@/components/ui/CustomSelect";
 import { CATEGORY_CONFIG } from "@/lib/categories";
 import { brandFitsCategory, getBrandChoices } from "@/lib/brands";
 import { priceInfo } from "@/convex/discount";
+import { TEXT_LIMITS } from "@/convex/limits";
 import { rotatePhoto, cropPhoto } from "@/lib/rotateImage";
 import PhotoCropSheet from "@/components/admin/PhotoCropSheet";
 import { STORY_PHOTO_ASPECT, shareStoryImage, storyConditionLabel } from "@/lib/storyImage";
@@ -666,7 +667,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
   const actions = useProductActions();
   const toast = useToast();
   const copy = useCopy();
-  const logs = useQuery(api.adminLogs.getAll);
+  const history = useQuery(api.adminLogs.getByProduct, product ? { productId: product._id } : "skip") ?? [];
   const [nextStatus, setNextStatus] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [soldElsewhere, setSoldElsewhere] = useState(false);
@@ -700,11 +701,6 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
 
   const liveBrands = useQuery(api.products.listBrands, category ? { category } : "skip");
   const brandCounts = useMemo(() => Object.fromEntries((liveBrands ?? []).map((b) => [b.brand, b.count])), [liveBrands]);
-
-  const history = useMemo(
-    () => (logs ?? []).filter((l) => l.productId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 10),
-    [logs, id],
-  );
 
   if (!product) return null;
   const p = product;
@@ -915,7 +911,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
         <SectionTitle>Details</SectionTitle>
         <div>
           <label htmlFor="d-title" className={labelCls}>{m.fieldTitle()}</label>
-          <input id="d-title" value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+          <input id="d-title" maxLength={TEXT_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -947,7 +943,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
         </div>
         <div>
           <label htmlFor="d-desc" className={labelCls}>{m.fieldDescription()}</label>
-          <textarea id="d-desc" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} className={`${inputCls} h-auto py-2.5 resize-none`} />
+          <textarea id="d-desc" maxLength={TEXT_LIMITS.description} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} className={`${inputCls} h-auto py-2.5 resize-none`} />
         </div>
       </section>
 

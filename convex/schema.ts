@@ -101,6 +101,7 @@ export default defineSchema({
     .index("by_status_and_brand_and_price", ["status", "brand", "price"])
     .index("by_status_and_category_and_brand_and_price", ["status", "category", "brand", "price"])
     .index("by_seller",          ["sellerId"])
+    .index("by_sellerId_and_status", ["sellerId", "status"])
     .index("by_store",           ["storeId"]),
 
   // Each time an admin connects a buyer with a product's seller.
@@ -210,7 +211,9 @@ export default defineSchema({
     price:        v.optional(v.number()),
     notes:        v.optional(v.string()),
     createdAt:    v.string(),
-  }),
+  })
+    .index("by_createdAt", ["createdAt"])
+    .index("by_productId_and_createdAt", ["productId", "createdAt"]),
 
   messageTemplates: defineTable({
     key:       v.string(),
@@ -248,6 +251,7 @@ export default defineSchema({
     url: v.optional(v.string()),
   })
     .index("by_sellerId", ["sellerId"])
+    .index("by_sellerId_and_read", ["sellerId", "read"])
     .index("by_productId", ["productId"]),
 
   // One row per login code sent, for the per-number limit (otpLimits.ts).

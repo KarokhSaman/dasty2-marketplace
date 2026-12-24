@@ -31,6 +31,9 @@ async function canReadNotificationOwner(ctx: QueryCtx, sellerId: string) {
   }
 }
 
+// The bell shows 30; the rest is room for the unread count.
+const NEWEST = 100;
+
 export const getBySeller = query({
   args: { sellerId: v.string() },
   handler: async (ctx, { sellerId }) => {
@@ -39,7 +42,8 @@ export const getBySeller = query({
     return await ctx.db
       .query("notifications")
       .withIndex("by_sellerId", (q) => q.eq("sellerId", sellerId))
-      .collect();
+      .order("desc")
+      .take(NEWEST);
   },
 });
 
@@ -48,11 +52,11 @@ export const getUnreadCount = query({
   handler: async (ctx, { sellerId }) => {
     if (!(await canReadNotificationOwner(ctx, sellerId))) return 0;
 
-    const all = await ctx.db
+    const unread = await ctx.db
       .query("notifications")
-      .withIndex("by_sellerId", (q) => q.eq("sellerId", sellerId))
-      .collect();
-    return all.filter((n) => !n.read).length;
+      .withIndex("by_sellerId_and_read", (q) => q.eq("sellerId", sellerId).eq("read", false))
+      .take(NEWEST);
+    return unread.length;
   },
 });
 
@@ -62,9 +66,9 @@ export const markAllRead = mutation({
     await requireNotificationOwner(ctx, sellerId);
     const unread = await ctx.db
       .query("notifications")
-      .withIndex("by_sellerId", (q) => q.eq("sellerId", sellerId))
-      .filter((q) => q.eq(q.field("read"), false))
-      .collect();
+      .withIndex("by_sellerId_and_read", (q) => q.eq("sellerId", sellerId).eq("read", false))
+      .order("desc")
+      .take(500);
     for (const n of unread) {
       await ctx.db.patch(n._id, { read: true });
     }
