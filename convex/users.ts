@@ -211,6 +211,12 @@ export const setRole = mutation({
       throw new Error("You cannot remove your own admin access");
     }
 
+    // A plain admin may only promote a seller to admin. Granting super_admin, or
+    // changing anyone who already has admin access, takes a super admin.
+    if (role === "super_admin" || targetUser.role !== "seller") {
+      await requireSuperAdmin(ctx);
+    }
+
     if ((targetUser.role === "admin" || targetUser.role === "super_admin") && role === "seller") {
       const admins = await ctx.db
         .query("users")
