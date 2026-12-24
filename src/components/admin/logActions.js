@@ -68,6 +68,10 @@ export const ACTIONS = {
   profile_updated: ["Profile updated", "grey"],
 };
 
+// Only sellers do these. Older entries saved the seller's name as adminName.
+const SELLER_ACTIONS = new Set(["fee_receipt_submitted", "phone_updated"]);
+export const byAdmin = (l) => !!(l.adminName || l.adminEmail) && !SELLER_ACTIONS.has(l.action);
+
 // [name, colour]. hasOwn: an action called "constructor" must not find the
 // one every object has.
 export const actionInfo = (action) =>

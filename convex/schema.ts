@@ -202,7 +202,8 @@ export default defineSchema({
     .index("by_isActive", ["isActive"]),
 
   adminLogs: defineTable({
-    adminName:    v.string(),
+    // Only on what an admin did. Without it, the seller in sellerName did it.
+    adminName:    v.optional(v.string()),
     action:       v.string(),
     productId:    v.optional(v.string()),
     productTitle: v.optional(v.string()),

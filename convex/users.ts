@@ -10,7 +10,7 @@ import {
   requireCurrentUser,
   requireSuperAdmin,
 } from "./auth";
-import { checkTextLengths } from "./limits";
+import { checkTextLengths, oneLine } from "./limits";
 import { phoneChange } from "./phoneHistory";
 import { feeModeValidator, userRoleValidator } from "./types";
 
@@ -151,7 +151,7 @@ export const completeSellerProfile = mutation({
     if (user.role !== "seller") throw new Error("Unauthorized");
     checkTextLengths(args);
     await ctx.db.patch(user._id, {
-      name: args.name,
+      name: oneLine(args.name),
       city: args.city,
       address: args.address,
       email: args.email ?? user.email,
@@ -287,8 +287,9 @@ export const updateProfile = mutation({
     address: v.optional(v.string()),
   },
   returns: v.null(),
-  handler: async (ctx, { name, city, address }) => {
+  handler: async (ctx, { name: typedName, city, address }) => {
     const seller = await requireCurrentSeller(ctx);
+    const name = oneLine(typedName);
     checkTextLengths({ name, city, address });
     const changes = [];
     if (seller.name !== name) changes.push("name");
@@ -382,7 +383,6 @@ export const setVerifiedPhone = internalMutation({
     if (taken) return "taken";
     await ctx.db.patch(userId, phoneChange(seller, newPhone, "seller", onWhatsapp));
     await ctx.db.insert("adminLogs", {
-      adminName: seller.name || "Seller",
       action: "phone_updated",
       sellerName: seller.name,
       notes: `${seller.phone} → ${newPhone}`,
