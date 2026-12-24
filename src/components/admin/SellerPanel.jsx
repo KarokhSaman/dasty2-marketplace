@@ -12,6 +12,8 @@ import {
   useToast, useCopy, waLink, ltrPhone, fmtPhone, IconWhatsApp, IconCopy,
 } from "@/components/admin/ui";
 
+const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Baghdad" });
+
 export function feeDeal(s) {
   if (s.feeMode === "flat") return `Flat ${fmtIQD(s.feeValue)} IQD`;
   if (s.feeMode === "percentage") return `${s.feeValue}% of price`;
@@ -104,6 +106,36 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
           )}
           <button type="button" onClick={() => copy(ltrPhone(s.phone), "Number copied")} className={btn("outline", "lg")}><IconCopy className="w-[18px] h-[18px]" /> {m.copyNumber()}</button>
         </div>
+      )}
+
+      {s.previousPhones?.length > 0 && (
+        <section>
+          <SectionTitle>Previous numbers</SectionTitle>
+          <div className="rounded-2xl border border-adm-line bg-adm-surface divide-y divide-adm-line">
+            {s.previousPhones.map((old) => {
+              // The number may have moved on to another seller's account.
+              const other = sellers.find((x) => x._id !== s._id && x.phone === old.phone);
+              return (
+                <div key={old.phone} className="p-3.5 space-y-2.5">
+                  <div>
+                    <p className="text-[14px] font-semibold"><span dir="ltr" className="tabular-nums">{fmtPhone(old.phone)}</span></p>
+                    <p className="text-[12px] text-adm-fade">Until {day(old.until)} · changed by {old.by === "admin" ? "admin" : "seller"}</p>
+                  </div>
+                  {other ? (
+                    <p className="text-[12.5px] font-semibold text-st-delete">Now used by {other.name || "another seller"}</p>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                      <a href={waLink(old.phone)} target="_blank" rel="noopener noreferrer" className={`${btn("outline", "sm")} !px-2`}><IconWhatsApp className="w-4 h-4 shrink-0 text-[#25D366]" /> WhatsApp</a>
+                      <a href={`tel:${old.phone}`} className={btn("outline", "sm")}>Call</a>
+                      <button type="button" onClick={() => copy(ltrPhone(old.phone), "Number copied")} className={btn("outline", "sm")}><IconCopy className="w-4 h-4" /> Copy</button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11.5px] text-adm-fade mt-1.5">Only if the current number doesn't answer. Check it's still them before talking about fees or buyers.</p>
+        </section>
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

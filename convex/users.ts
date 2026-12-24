@@ -9,6 +9,7 @@ import {
   requireCurrentUser,
   requireSuperAdmin,
 } from "./auth";
+import { phoneChange } from "./phoneHistory";
 import { feeModeValidator, userRoleValidator } from "./types";
 
 const mockRoleValidator = v.union(v.literal("seller"), v.literal("admin"));
@@ -310,7 +311,7 @@ export const adminSetPhone = mutation({
       .withIndex("by_phone", (q) => q.eq("phone", next))
       .first();
     if (taken) throw new ConvexError(`That number already belongs to ${taken.name || "another account"}`);
-    await ctx.db.patch(id, { phone: next });
+    await ctx.db.patch(id, phoneChange(seller, next, "admin"));
     await ctx.db.insert("adminLogs", {
       adminName: user!.name,
       action: "seller_phone_changed",
@@ -359,7 +360,7 @@ export const setVerifiedPhone = internalMutation({
       .withIndex("by_phone", (q) => q.eq("phone", newPhone))
       .first();
     if (taken) return "taken";
-    await ctx.db.patch(userId, { phone: newPhone });
+    await ctx.db.patch(userId, phoneChange(seller, newPhone, "seller"));
     await ctx.db.insert("adminLogs", {
       adminName: seller.name || "Seller",
       action: "phone_updated",

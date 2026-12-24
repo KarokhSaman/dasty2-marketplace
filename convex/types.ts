@@ -59,3 +59,11 @@ export const feeModeValidator = v.union(
   // Our own stock: no service fee; the admin enters our profit at each sale.
   v.literal("own"),
 );
+
+// One of a seller's earlier numbers: when it stopped being used, and who
+// changed it.
+export const previousPhoneValidator = v.object({
+  phone: v.string(),
+  until: v.string(),
+  by: v.union(v.literal("seller"), v.literal("admin")),
+});
