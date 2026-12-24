@@ -36,11 +36,11 @@ const MOCK_USERS = {
 // `onWhatsapp`: the code went out on WhatsApp, so this number has it.
 export const upsertUserByPhone = internalMutation({
   args: { phone: v.string(), onWhatsapp: v.boolean() },
-  returns: v.object({ userId: v.string(), role: userRoleValidator }),
+  returns: v.object({ userId: v.string(), role: userRoleValidator, sessionVersion: v.number() }),
   handler: async (
     ctx,
     { phone, onWhatsapp },
-  ): Promise<{ userId: string; role: Doc<"users">["role"] }> => {
+  ): Promise<{ userId: string; role: Doc<"users">["role"]; sessionVersion: number }> => {
     const existing = await ctx.db
       .query("users")
       .withIndex("by_phone", (q) => q.eq("phone", phone))
@@ -49,7 +49,7 @@ export const upsertUserByPhone = internalMutation({
       if (onWhatsapp && (existing.noWhatsapp || !existing.whatsappOkAt)) {
         await ctx.db.patch(existing._id, { noWhatsapp: undefined, whatsappOkAt: new Date().toISOString() });
       }
-      return { userId: existing._id as string, role: existing.role };
+      return { userId: existing._id as string, role: existing.role, sessionVersion: existing.sessionVersion ?? 0 };
     }
     const id = await ctx.db.insert("users", {
       role: "seller",
@@ -59,7 +59,7 @@ export const upsertUserByPhone = internalMutation({
       registeredAt: new Date().toISOString(),
       isActive: true,
     });
-    return { userId: id as string, role: "seller" };
+    return { userId: id as string, role: "seller", sessionVersion: 0 };
   },
 });
 
@@ -370,18 +370,26 @@ export const adminSetNoWhatsapp = mutation({
 // after the code sent to that number checks out. Internal so a browser can't
 // put an unverified number (or someone else's) on its account.
 export const setVerifiedPhone = internalMutation({
-  args: { userId: v.id("users"), newPhone: v.string(), onWhatsapp: v.boolean() },
+  args: {
+    userId: v.id("users"),
+    newPhone: v.string(),
+    onWhatsapp: v.boolean(),
+    // The login making the change: it stays, the account's other logins end.
+    session: v.optional(v.string()),
+  },
   returns: v.union(v.literal("ok"), v.literal("taken")),
-  handler: async (ctx, { userId, newPhone, onWhatsapp }) => {
+  handler: async (ctx, { userId, newPhone, onWhatsapp, session }) => {
     const seller = await ctx.db.get(userId);
     if (!seller || seller.role !== "seller") throw new ConvexError("Seller not found");
+    // A deactivated seller can't free their number for a new account.
+    if (!seller.isActive) throw new ConvexError("This account is not active");
     if (seller.phone === newPhone) return "ok";
     const taken = await ctx.db
       .query("users")
       .withIndex("by_phone", (q) => q.eq("phone", newPhone))
       .first();
     if (taken) return "taken";
-    await ctx.db.patch(userId, phoneChange(seller, newPhone, "seller", onWhatsapp));
+    await ctx.db.patch(userId, phoneChange(seller, newPhone, "seller", { onWhatsapp, keepSession: session }));
     await ctx.db.insert("adminLogs", {
       action: "phone_updated",
       sellerName: seller.name,

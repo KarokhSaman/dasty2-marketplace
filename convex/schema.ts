@@ -138,6 +138,10 @@ export default defineSchema({
     // at most 3). A backup for the admin only: never used to log in, and never
     // given to a buyer.
     previousPhones: v.optional(v.array(previousPhoneValidator)),
+    // Goes up when the login number changes, which ends every login made before
+    // it, except `keptSession`: the one that made the change. Missing = 0.
+    sessionVersion: v.optional(v.number()),
+    keptSession: v.optional(v.string()),
   })
     .index("by_role", ["role"])
     .index("by_role_and_isActive", ["role", "isActive"])
@@ -254,6 +258,11 @@ export default defineSchema({
     .index("by_sellerId", ["sellerId"])
     .index("by_sellerId_and_read", ["sellerId", "read"])
     .index("by_productId", ["productId"]),
+
+  // Logins that were signed out: the `session` id inside their token (sessions.ts).
+  endedSessions: defineTable({
+    session: v.string(),
+  }).index("by_session", ["session"]),
 
   // One row per login code sent, for the per-number limit (otpLimits.ts).
   // Rows older than the limit's window are removed as new ones come in.

@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { hasSessionToken, useKeepConvexAuth } from "@/lib/session";
+import { hasSessionToken, useKeepConvexAuth, useLeaveEndedSession } from "@/lib/session";
 
 // Global seller session, now sourced from the VerifySpeed JWT session over the
 // authenticated Convex connection (no more Clerk hook or /api/seller/me fetch).
@@ -24,6 +24,7 @@ export function SellerSessionProvider({ children, initialSeller }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const [initial] = useState(initialSeller);
   useKeepConvexAuth();
+  useLeaveEndedSession();
 
   const seller = useQuery(
     api.users.getCurrentSeller,

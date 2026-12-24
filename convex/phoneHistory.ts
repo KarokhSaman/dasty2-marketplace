@@ -18,12 +18,19 @@ function tidy(list: PreviousPhone[], current: string): PreviousPhone[] {
 
 // Everything that changes on the account when its number does: the old number
 // is kept as a backup, and what we knew about WhatsApp goes because it was
-// about the old number. `onWhatsapp`: the new number was confirmed with a
-// WhatsApp code.
-export function phoneChange(user: Doc<"users">, next: string, by: PreviousPhone["by"], onWhatsapp = false) {
+// about the old number. Logins made with the old number end too, except
+// `keepSession`. `onWhatsapp`: the new number was confirmed with a WhatsApp code.
+export function phoneChange(
+  user: Doc<"users">,
+  next: string,
+  by: PreviousPhone["by"],
+  { onWhatsapp = false, keepSession }: { onWhatsapp?: boolean; keepSession?: string } = {},
+) {
   const until = new Date().toISOString();
   return {
     phone: next,
+    sessionVersion: (user.sessionVersion ?? 0) + 1,
+    keptSession: keepSession,
     noWhatsapp: undefined,
     whatsappOkAt: onWhatsapp ? until : undefined,
     previousPhones: tidy([{ phone: user.phone, until, by }, ...(user.previousPhones ?? [])], next),
