@@ -1,4 +1,3 @@
-import { useUploadFile } from "@convex-dev/r2/react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
@@ -18,7 +17,8 @@ function sleep(ms) {
 }
 
 export function useImageUpload() {
-  const upload = useUploadFile(api.r2);
+  const generateUploadUrl = useMutation(api.r2.generateUploadUrl);
+  const syncMetadata = useMutation(api.r2.syncMetadata);
   const generateDevUploadUrl = useMutation(api.devUploads.generateUploadUrl);
   const resolveDevUploadUrl = useMutation(api.devUploads.resolveUrl);
 
@@ -59,7 +59,15 @@ export function useImageUpload() {
     let lastError;
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       try {
-        const key = await upload(file);
+        const { url, key } = await generateUploadUrl({ contentType: file.type });
+        // The link is signed for exactly these headers (convex/r2.ts).
+        const response = await fetch(url, {
+          method: "PUT",
+          headers: { "Content-Type": file.type, "If-None-Match": "*" },
+          body: file,
+        });
+        if (!response.ok) throw new Error(`Upload failed (${response.status})`);
+        await syncMetadata({ key });
         return `${PUBLIC_BASE}/${key}`;
       } catch (err) {
         lastError = err;

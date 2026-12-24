@@ -103,6 +103,9 @@ function validateListingInput({
   ) {
     throw new Error("A product must have between 2 and 5 photos");
   }
+  if (!photos.every(isUploadedPhoto)) {
+    throw new ConvexError("Please remove the photos and add them again.");
+  }
 }
 
 // Resolves the optional store/stock on a listing. A seller may list under any
@@ -282,6 +285,20 @@ function uploadedPhotoKey(photoUrl: string): string | null {
     url.hostname.endsWith("dasty2mndalan.com");
   if (!ownHost) return null;
   return UPLOADED_PHOTO_PATH.exec(url.pathname)?.[1] ?? null;
+}
+
+// Whether a link sent by a seller is a photo uploaded to this site. Stricter than
+// uploadedPhotoKey: the link must be exactly what the upload form makes. A photo
+// on any other server could be swapped after approval, and would see every
+// visitor. The old domain is left out: no stored photo uses it any more.
+function isUploadedPhoto(photoUrl: string): boolean {
+  const isDev = process.env.R2_PUBLIC_URL?.startsWith("https://dev-assets.");
+  const base = isDev ? "https://dev-assets.mndallan.com" : "https://assets.mndallan.com";
+  if (photoUrl.startsWith(`${base}/`) && UPLOADED_PHOTO_PATH.test(photoUrl.slice(base.length))) return true;
+  // Localhost uploads go to Convex storage while mock login is on (devUploads.ts).
+  const storage = `${process.env.CONVEX_CLOUD_URL}/api/storage/`;
+  return process.env.ALLOW_MOCK_AUTH === "true" &&
+    photoUrl.startsWith(storage) && /^[0-9a-f-]{36}$/.test(photoUrl.slice(storage.length));
 }
 
 // Removes the product's photo files from R2 — but only files no other product
@@ -1218,7 +1235,7 @@ export const submitFeeReceipt = mutation({
     const seller = await requireCurrentSeller(ctx);
     const link = url.trim();
     if (!link) throw new ConvexError("No receipt to send");
-    if (link.length > 2000) throw new ConvexError("Receipt link is too long");
+    if (!isUploadedPhoto(link)) throw new ConvexError("Please add the receipt photo again.");
 
     const owed = (await ctx.db
       .query("products")

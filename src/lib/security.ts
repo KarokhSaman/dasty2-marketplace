@@ -1,10 +1,22 @@
+// Images may only come from this site, its photo storage and its own backend
+// (test uploads), so a photo link to any other server never loads.
+const IMAGE_SOURCES = [
+  "'self'",
+  'data:',
+  'blob:',
+  import.meta.env.VITE_R2_PUBLIC_URL,
+  import.meta.env.VITE_CONVEX_URL,
+]
+  .filter(Boolean)
+  .join(' ')
+
 const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Content-Security-Policy': `frame-ancestors 'none'; img-src ${IMAGE_SOURCES}`,
 } as const
 
 export function hardenResponse(request: Request, response: Response): Response {
