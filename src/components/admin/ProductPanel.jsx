@@ -22,6 +22,7 @@ import { useReviewedEdit } from "@/components/admin/useReviewedEdit";
 import { actionLabel } from "@/components/admin/logActions";
 import { approvalMessage } from "@/components/admin/approvalMessage";
 import { rejectionMessage, REASON_SEPARATOR } from "@/components/admin/rejectionMessage";
+import { VisitorStats, useProductStats } from "@/components/admin/productStats";
 import SellerPanel from "@/components/admin/SellerPanel";
 import ConnectBuyer, { BuyerLeads } from "@/components/admin/ConnectBuyer";
 import { thankYouMessage } from "@/components/admin/buyerMessages";
@@ -680,6 +681,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
   // when there's no store): we enter our profit at the sale.
   const sellers = useQuery(api.users.getAll);
   const stores = useQuery(api.stores.listAll);
+  const visitors = useProductStats();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sellerOpen, setSellerOpen] = useState(false);
   const [otherId, setOtherId] = useState(null); // another product, opened from the seller's account
@@ -882,6 +884,8 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
           </div>
         )}
       </section>
+
+      {visitors && <VisitorStats product={p} stats={visitors.get(p._id)} />}
 
       {/* Photos */}
       <section>

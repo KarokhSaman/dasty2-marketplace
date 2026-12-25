@@ -28,6 +28,10 @@ Three locales: `en` (default, LTR), `ckb` (Central Kurdish, RTL), `ar` (Arabic, 
 
 **Never re-add `lib/i18n/`** — that was the old custom Context provider; it's gone.
 
+## Tests
+
+`npm test` runs `tests/*.test.ts` (one file: `npm test -- sessions`). They call the real functions in `convex/` with an in-memory stand-in for Convex (`tests/fake-convex.ts`), so they need no network and touch no data. Run them after changing `convex/`, and add a check for each fixed bug.
+
 ## Deploying (Cloudflare Workers)
 
 Hosted on Cloudflare Workers — project name `dasty2mndalan` (`wrangler.jsonc`). Custom server entry is `src/server.ts` (keeps the paraglide locale-redirect middleware around `createStartHandler`).
@@ -45,6 +49,7 @@ Pushing a branch is what deploys. There is no other path.
 
 Local dev is a third Convex deployment again (`trustworthy-dodo-766`, via `CONVEX_DEPLOYMENT` in `.env.local`) — it is neither of the deployed ones, so "it worked locally" says nothing about either environment's data.
 
+- `/release dev` and `/release production` (`.claude/skills/release`) do the whole release in the right order, Convex included.
 - Deploy without a commit: `gh workflow run Deploy -f environment=dev|prod`
 - Watch: `gh run watch $(gh run list --workflow=Deploy --limit 1 --json databaseId --jq '.[0].databaseId')`
 - Check a live site any time: `node scripts/verify-deploy.mjs production https://dasty2mndalan.com`

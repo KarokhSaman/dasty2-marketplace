@@ -118,6 +118,17 @@ export default defineSchema({
     createdAt: v.string(),
   }).index("by_productId", ["productId"]),
 
+  // Visitors of a product's page (convex/stats.ts), for the admin only. Kept
+  // apart from the product, so a visit doesn't refresh the public lists.
+  productStats: defineTable({
+    productId: v.id("products"),
+    since: v.string(), // "YYYY-MM-DD", the first day anything was counted
+    views: v.number(),
+    taps: v.number(), // on the WhatsApp button
+    // The last 30 days that had visitors, oldest first.
+    days: v.array(v.object({ day: v.string(), views: v.number(), taps: v.number() })),
+  }).index("by_productId", ["productId"]),
+
   users: defineTable({
     role: userRoleValidator,
     email: v.optional(v.string()),

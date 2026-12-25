@@ -1,12 +1,14 @@
 import * as m from "@/paraglide/messages";
+import { statsText } from "@/components/admin/productStats";
 import { StatusChip, StoreTag, Code, Thumb, fmtIQD, IconStar } from "@/components/admin/ui";
 
 const shortDay = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
 
 // One product in a list: tap to open its panel. On phones it is a compact
 // two-line card; on laptops the seller gets its own column. `compact` keeps the
-// phone layout everywhere, for narrow places like a side panel.
-export default function ProductRow({ product: p, onOpen, compact = false }) {
+// phone layout everywhere, for narrow places like a side panel. `stats`: the
+// visitors of this product, where the list shows them.
+export default function ProductRow({ product: p, onOpen, compact = false, stats }) {
   const wide = (cls) => (compact ? "" : cls);
   const soldish = p.status === "sold" || p.status === "paid";
   const shown = soldish ? (p.salePrice ?? p.price) : p.price;
@@ -20,9 +22,12 @@ export default function ProductRow({ product: p, onOpen, compact = false }) {
           {p.seq && <Code>{p.seq}</Code>}
           {p.storeId && <StoreTag />}
           {p.featured && <span className="text-st-pending"><IconStar filled className="w-3.5 h-3.5" /></span>}
-          {!compact && <span className="truncate max-lg:hidden">{p.category} · {shortDay(soldish ? p.dateSold : p.dateAdded)}</span>}
+          {!compact && <span className="truncate max-lg:hidden">{p.category} · {shortDay(soldish ? p.dateSold : p.dateAdded)}{stats ? ` · ${statsText(stats)}` : ""}</span>}
         </div>
-        <p className={`text-[11.5px] text-adm-fade truncate mt-0.5 ${wide("lg:hidden")}`}>{p.sellerName}</p>
+        <p className={`flex gap-1 text-[11.5px] text-adm-fade mt-0.5 ${wide("lg:hidden")}`}>
+          <bdi className="truncate">{p.sellerName}</bdi>
+          {stats && <><span>·</span><bdi className="shrink-0">{statsText(stats)}</bdi></>}
+        </p>
       </div>
       {!compact && (
         <div className="max-lg:hidden w-[170px] min-w-0 text-[12.5px]">

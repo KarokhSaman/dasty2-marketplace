@@ -6,6 +6,7 @@ import * as m from "@/paraglide/messages";
 import CustomSelect from "@/components/ui/CustomSelect";
 import { CATEGORY_CONFIG } from "@/lib/categories";
 import ProductRow, { RowList } from "@/components/admin/ProductRow";
+import { useProductStats } from "@/components/admin/productStats";
 import ProductPanel from "@/components/admin/ProductPanel";
 import ReviewMode from "@/components/admin/ReviewMode";
 import { stillForSaleMessage } from "@/components/admin/buyerMessages";
@@ -28,6 +29,14 @@ const TABS = [
   ["unchecked", () => "Not checked"],
 ];
 
+const SORTS = [
+  { value: "newest", label: "Newest" },
+  { value: "views", label: "Most viewed" },
+  { value: "taps", label: "Most taps" },
+  { value: "noTaps", label: "Viewed, no taps" },
+  { value: "fewViews", label: "Least viewed" },
+];
+
 export default function AdminProductsPage() {
   const search = useSearch({ strict: false }) ?? {};
   const navigate = useNavigate();
@@ -38,6 +47,8 @@ export default function AdminProductsPage() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [city, setCity] = useState("");
+  const [sort, setSort] = useState("newest");
+  const visitors = useProductStats();
   const [shown, setShown] = useState(PAGE);
   const [openId, setOpenId] = useState(search.focus ?? null);
   const [reviewing, setReviewing] = useState(false);
@@ -49,7 +60,7 @@ export default function AdminProductsPage() {
   const setTab = (next) => navigate({ to: "/admin/products", search: (s) => ({ ...s, tab: next === "all" ? undefined : next, focus: undefined }), replace: true });
   const clearSeller = () => navigate({ to: "/admin/products", search: (s) => ({ ...s, sellerId: undefined }), replace: true });
 
-  useEffect(() => { setShown(PAGE); }, [tab, sellerId, q, category, city]);
+  useEffect(() => { setShown(PAGE); }, [tab, sellerId, q, category, city, sort]);
 
   const base = useMemo(() => (products ?? []).filter((p) => !sellerId || p.sellerId === sellerId), [products, sellerId]);
 
@@ -71,8 +82,16 @@ export default function AdminProductsPage() {
     // Not checked: the longest-unchecked first.
     if (tab === "unchecked") return items.sort((a, b) => lastChecked(a).localeCompare(lastChecked(b)));
     const key = (p) => ((tab === "sold" || tab === "paid") && p.dateSold ? p.dateSold : p.dateAdded) ?? "";
-    return items.sort((a, b) => key(b).localeCompare(key(a)));
-  }, [base, tab, q, category, city]);
+    items.sort((a, b) => key(b).localeCompare(key(a)));
+    if (sort === "newest" || !visitors) return items;
+    // Equal numbers stay newest first.
+    const n = (p, field) => visitors.get(p._id)?.[field] ?? 0;
+    if (sort === "taps") return items.filter((p) => n(p, "taps")).sort((a, b) => n(b, "taps") - n(a, "taps"));
+    if (sort === "views") return items.filter((p) => n(p, "views")).sort((a, b) => n(b, "views") - n(a, "views"));
+    if (sort === "noTaps") return items.filter((p) => n(p, "views") && !n(p, "taps")).sort((a, b) => n(b, "views") - n(a, "views"));
+    // Least viewed: only what visitors can open.
+    return items.filter((p) => p.status === "approved").sort((a, b) => n(a, "views") - n(b, "views"));
+  }, [base, tab, q, category, city, sort, visitors]);
 
   const pending = useMemo(() => base.filter((p) => p.status === "pending").sort((a, b) => a.dateAdded.localeCompare(b.dateAdded)), [base]);
   const open = products?.find((p) => p._id === openId) ?? null;
@@ -99,7 +118,10 @@ export default function AdminProductsPage() {
 
       <div className="space-y-2.5 mb-3">
         <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_200px_180px]">
-          <SearchBox value={q} onChange={setQ} placeholder="Search code, title, seller, phone…" />
+          <div className="grid grid-cols-[minmax(0,1fr)_132px] lg:grid-cols-[minmax(0,1fr)_160px] gap-2">
+            <SearchBox value={q} onChange={setQ} placeholder="Search code, title, seller, phone…" />
+            <CustomSelect value={sort} onChange={setSort} options={SORTS} />
+          </div>
           <div className="grid grid-cols-2 gap-2 lg:contents">
             <CustomSelect value={category} onChange={setCategory} placeholder="All categories" listClassName="max-h-64"
               options={[{ value: "", label: "All categories" }, ...CATEGORY_CONFIG.filter((c) => c.value !== "all").map((c) => ({ value: c.value, label: c.value }))]} />
@@ -141,7 +163,7 @@ export default function AdminProductsPage() {
         <>
           <RowList>
             {list.slice(0, shown).map((p) => (
-              <ProductRow key={p._id} product={p} onOpen={(x) => setOpenId(x._id)} />
+              <ProductRow key={p._id} product={p} onOpen={(x) => setOpenId(x._id)} stats={visitors?.get(p._id) ?? (sort === "fewViews" && visitors ? { views: 0, taps: 0 } : undefined)} />
             ))}
           </RowList>
           {list.length > shown && (
