@@ -1,13 +1,16 @@
 import { useMemo } from "react";
-import { useQuery } from "convex/react";
+import { useQueries } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { SectionTitle } from "@/components/admin/ui";
 
 // Visitors per product: a Map from product id to its numbers, or undefined while
 // loading. Products nobody opened since counting began aren't in it.
+// useQueries hands back an error instead of throwing it: if the numbers can't be
+// read, they stay hidden and the page itself keeps working.
+const QUERY = { rows: { query: api.stats.getAll, args: {} } };
 export function useProductStats() {
-  const rows = useQuery(api.stats.getAll);
-  return useMemo(() => rows && new Map(rows.map((r) => [r.productId, r])), [rows]);
+  const { rows } = useQueries(QUERY);
+  return useMemo(() => (Array.isArray(rows) ? new Map(rows.map((r) => [r.productId, r])) : undefined), [rows]);
 }
 
 const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
