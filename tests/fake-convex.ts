@@ -40,6 +40,7 @@ export const reset = () => {
     stores: [],
     endedSessions: [],
     pixelenceOtp: [],
+    productStats: [],
     users: [
       { _id: "s1", role: "seller", isActive: true, name: "Sara", phone: "+9647501111111", city: "Erbil", address: "a" },
       { _id: "s2", role: "seller", isActive: true, name: "Two", phone: "+9647502222222" },

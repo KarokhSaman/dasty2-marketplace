@@ -36,6 +36,7 @@ import type * as r2 from "../r2.js";
 import type * as seed from "../seed.js";
 import type * as seq from "../seq.js";
 import type * as sessions from "../sessions.js";
+import type * as stats from "../stats.js";
 import type * as stores from "../stores.js";
 import type * as types from "../types.js";
 import type * as users from "../users.js";
@@ -76,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   seed: typeof seed;
   seq: typeof seq;
   sessions: typeof sessions;
+  stats: typeof stats;
   stores: typeof stores;
   types: typeof types;
   users: typeof users;

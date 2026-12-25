@@ -10,6 +10,7 @@ import { getCategoryLabel } from "@/lib/categories";
 import { getCityLabel } from "@/lib/cities";
 import { brandLogo, brandLogoIsName } from "@/lib/brands";
 import { formatDate } from "@/lib/formatDate";
+import { useCountVisit } from "@/lib/countVisit";
 import { getProductCache, setProductCache } from "@/lib/productCache";
 import {
   Chip,
@@ -325,6 +326,7 @@ export default function ProductDetailPage() {
   const [askPhone, setAskPhone] = useState(false);
   const [typedPhone, setTypedPhone] = useState("");
   useEffect(() => { setBuyerPhone(readBuyerPhone()); }, []);
+  const countTap = useCountVisit(live?._id);
 
 
   if (live === null) return <NotFoundState onBack={() => router.history.back()} />;
@@ -351,6 +353,7 @@ export default function ProductDetailPage() {
   const waLink = linkFor(buyerPhone);
   // No number saved yet: ask for it before opening WhatsApp.
   const onWhatsApp = (e) => {
+    countTap();
     if (buyerPhone) return;
     e.preventDefault();
     setTypedPhone("");

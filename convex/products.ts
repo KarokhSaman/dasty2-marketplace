@@ -444,6 +444,11 @@ async function deleteProductData(ctx: MutationCtx, product: Doc<"products">) {
   for (const notification of notifications) {
     await ctx.db.delete(notification._id);
   }
+  const stats = await ctx.db
+    .query("productStats")
+    .withIndex("by_productId", (q) => q.eq("productId", product._id))
+    .unique();
+  if (stats) await ctx.db.delete(stats._id);
 
   // Development mock uploads use Convex storage rather than R2. Remove those
   // objects when their product is deleted; R2 URLs are left to the R2 lifecycle.
