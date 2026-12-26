@@ -10,7 +10,7 @@ import ConnectBuyer from "@/components/admin/ConnectBuyer";
 import { soldFollowUpMessage, firstPostMessage } from "@/components/admin/buyerMessages";
 import { FollowRow, SellerBlock, groupBySeller, ago, isUnchecked, UNCHECKED_DAYS } from "@/components/admin/followUps";
 import { useProductActions } from "@/components/admin/useProductActions";
-import { PageHeader, Skeleton, btn, fmtIQD, fmtPhone, useToast, waLink, IconCheck, IconChevron, IconWhatsApp } from "@/components/admin/ui";
+import { PageHeader, Skeleton, btn, fmtIQD, fmtPhone, useToast, waLink, IconCheck, IconChevron, IconWhatsApp, tip } from "@/components/admin/ui";
 
 // Sellers who signed up but never posted, shown a few at a time, once they
 // have had this many days to post on their own.
@@ -98,19 +98,17 @@ export default function AdminTodoPage() {
         )} />
 
       <button type="button" onClick={() => setConnecting(true)} className={`${btn("outline")} w-full mb-3`}>
-        <IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Connect buyer
+        Connect buyer
       </button>
 
       <div className="grid grid-cols-3 gap-2 mb-2">
         <button type="button" disabled={!data.pending.length} onClick={() => setReviewing(true)} className={tile(data.pending.length)}>
           <span className="text-[10.5px] font-bold uppercase tracking-[0.05em] text-adm-fade max-w-full truncate">To review</span>
           <span className="text-[22px] font-bold text-st-pending tabular-nums">{data.pending.length}</span>
-          <span className="text-[11.5px] text-adm-soft max-sm:hidden">New products waiting</span>
         </button>
         <a href="#deletes" aria-disabled={!data.deletes.length} className={tile(data.deletes.length)}>
           <span className="text-[10.5px] font-bold uppercase tracking-[0.05em] text-adm-fade max-w-full truncate">To delete</span>
           <span className="text-[22px] font-bold text-st-delete tabular-nums">{data.deletes.length}</span>
-          <span className="text-[11.5px] text-adm-soft max-sm:hidden">Sellers asking to remove</span>
         </a>
         <Link to="/admin/fees" aria-disabled={!data.owed} className={tile(data.owed)}>
           <span className="text-[10.5px] font-bold uppercase tracking-[0.05em] text-adm-fade max-w-full truncate">Fees owed</span>
@@ -128,7 +126,6 @@ export default function AdminTodoPage() {
         <div className="rounded-2xl border border-adm-line bg-adm-surface py-12 px-6 text-center space-y-2 mb-6">
           <div className="mx-auto w-14 h-14 rounded-full bg-st-approved-bg text-st-approved grid place-items-center"><IconCheck className="w-7 h-7" /></div>
           <p className="text-[17px] font-bold">All done</p>
-          <p className="text-[13px] text-adm-soft">Nothing to review, no delete requests and every fee is collected.</p>
         </div>
       )}
 
@@ -154,7 +151,7 @@ export default function AdminTodoPage() {
               {(many) => group.map((p) => (
                 <FollowRow key={p._id} product={p} onOpen={(x) => setOpenId(x._id)}
                   note={`· ${p.leadCount ?? 1} buyer${(p.leadCount ?? 1) === 1 ? "" : "s"} · last ${ago(p.lastLeadAt ?? p.followUpAt)}d ago`}>
-                  {!many && <a href={waLink(p.sellerPhone, soldFollowUpMessage(p))} target="_blank" rel="noopener noreferrer" className={btn("wa", "sm")}><IconWhatsApp className="w-3.5 h-3.5" /> Ask seller</a>}
+                  {!many && <a href={waLink(p.sellerPhone, soldFollowUpMessage(p))} target="_blank" rel="noopener noreferrer" className={btn("wa", "sm")} {...tip("Ask seller")}><IconWhatsApp className="w-4 h-4" /></a>}
                   <button type="button" onClick={() => setOpenId(p._id)} className={btn("primary", "sm")}>Sold</button>
                   <button type="button" onClick={() => run(() => closeFollowUp({ id: p._id }), "Closed. The next buyer starts a new follow-up")} className={btn("outline", "sm")}>Not yet</button>
                   <button type="button" onClick={() => run(() => actions.markSoldElsewhere(p), "Sold elsewhere, seller notified")} className={btn("outline", "sm")}>Sold elsewhere</button>
@@ -203,8 +200,8 @@ export default function AdminTodoPage() {
                 </span>
                 <a href={waLink(s.phone, firstPostMessage())} target="_blank" rel="noopener noreferrer"
                   onClick={() => run(() => markNudged({ id: s._id }), "Sent. They won't show here again")}
-                  className={`${btn("wa", "sm")} shrink-0`}>
-                  <IconWhatsApp className="w-3.5 h-3.5" /> Send
+                  className={`${btn("wa", "sm")} shrink-0`} {...tip("Send on WhatsApp")}>
+                  <IconWhatsApp className="w-4 h-4" />
                 </a>
               </div>
             ))}

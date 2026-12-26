@@ -5,7 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { buildInfoStorySlides, hasLastSlide, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
 import { shareStoryFiles } from "@/lib/storyImage";
 import { fold, matchProducts } from "@/lib/momProductMatch";
-import { Card, PageHeader, SearchBox, Segmented, Switch, btn, inputCls, labelCls, useCopy, useToast, IconCheck, IconCopy, IconRotate, IconTrash } from "@/components/admin/ui";
+import { Card, PageHeader, SearchBox, Segmented, Switch, btn, inputCls, labelCls, useCopy, useToast, IconCheck, IconCopy, IconRotate, IconTrash, tip } from "@/components/admin/ui";
 
 // Admin → Stories → For Moms: the weekly "هەینیی دایکان" info story. Claude
 // suggests topics (searching the web), the admin picks one (or Refresh for
@@ -220,9 +220,9 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
               {s.product && (() => {
                 const copied = copiedIds.includes(s.product._id);
                 return (
-                  <button type="button" className={`${btn(copied ? "approve" : "outline", "sm")} w-full mt-1.5`}
+                  <button type="button" className={`${btn(copied ? "approve" : "outline", "sm")} w-full mt-1.5`} {...tip(copied ? "Link copied" : "Copy link")}
                     onClick={async () => { await copy(productLink(s.product), `Link for #${s.product.seq} copied`); setCopiedIds((c) => [...c, s.product._id]); }}>
-                    {copied ? <IconCheck className="w-3.5 h-3.5" /> : <IconCopy className="w-3.5 h-3.5" />} {copied ? "Link copied" : "Copy link"}
+                    {copied ? <IconCheck className="w-3.5 h-3.5" /> : <IconCopy className="w-3.5 h-3.5" />}
                   </button>
                 );
               })()}
@@ -243,7 +243,7 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
     const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value, savedId: undefined }));
     return (
       <div className="max-w-[760px] mb-32">
-        <PageHeader title="Check the text" sub="Change anything you like, then make the slides"
+        <PageHeader title="Check the text"
           actions={<button type="button" onClick={() => setDraft(null)} className={btn("ghost")}>Back</button>} />
         <Card className="p-3.5 space-y-3">
           <div>

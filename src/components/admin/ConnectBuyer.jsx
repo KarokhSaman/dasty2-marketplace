@@ -5,7 +5,7 @@ import { getCityLabel } from "@/lib/cities";
 import { errorMessage } from "@/lib/errors";
 import { buyerIntroMessage, sellerHeadsUpMessage } from "@/components/admin/buyerMessages";
 import {
-  Panel, StatusChip, Code, Thumb, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, waUsername, IconWhatsApp, IconCheck,
+  Panel, StatusChip, Code, Thumb, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, waUsername, IconWhatsApp, IconCheck, tip, IconPhone,
 } from "@/components/admin/ui";
 
 const daysAgo = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : null);
@@ -198,19 +198,18 @@ export default function ConnectBuyer({ products, initial, onClose, onOpenProduct
           </div>
           <textarea id="cb-code" ref={codeRef} value={codeText} onChange={(e) => takeMessage(e.target.value)} rows={codeText.includes("\n") ? Math.min(5, codeText.split("\n").length + 1) : 1}
             dir="auto" placeholder="Paste the buyer's message, or type 0096" autoFocus={!initial} className={`${inputCls} !h-auto py-2.5 resize-none`} />
-          <p className="text-[11.5px] text-adm-fade mt-1">The item code and the buyer's number are picked out of the message.</p>
         </div>
         <div>
           <label className={labelCls} htmlFor="cb-buyer">Buyer's WhatsApp number or @username (optional)</label>
           <input id="cb-buyer" value={buyer} onChange={(e) => { setBuyer(e.target.value); setBuyerFromPaste(false); }} dir="ltr" autoCapitalize="none" autoCorrect="off"
             placeholder="0750 123 4567 or @ahmed" className={`${inputCls} ${buyerOk ? "" : "!border-st-rejected"}`} />
-          <p className={`text-[11.5px] mt-1 ${buyerOk ? "text-adm-fade" : "text-st-rejected font-semibold"}`}>
-            {!buyerOk ? "That number looks too short. Check it, or leave it empty."
-              : buyerNumber ? <>{buyerFromPaste ? "Taken from the message: " : "Buyer: "}<span dir="ltr" className="font-semibold text-adm-ink tabular-nums">{fmtPhone(buyerNumber)}</span>. Opens their chat directly.</>
-              : username
-              ? "The seller gets the username to find the buyer. Send to buyer opens WhatsApp's chat list: pick the buyer's chat."
-              : "Fills in the buyer's number in the message to the seller, and opens the buyer's chat directly."}
-          </p>
+          {(!buyerOk || buyerNumber || username) && (
+            <p className={`text-[11.5px] mt-1 ${buyerOk ? "text-adm-fade" : "text-st-rejected font-semibold"}`}>
+              {!buyerOk ? "That number looks too short. Check it, or leave it empty."
+                : buyerNumber ? <>{buyerFromPaste ? "Taken from the message: " : "Buyer: "}<span dir="ltr" className="font-semibold text-adm-ink tabular-nums">{fmtPhone(buyerNumber)}</span></>
+                : "WhatsApp opens your chat list: pick the buyer's chat"}
+            </p>
+          )}
         </div>
 
         {words ? (
@@ -282,27 +281,25 @@ export default function ConnectBuyer({ products, initial, onClose, onOpenProduct
             <div className="space-y-2">
               <Step n={1} done={sent.buyer} title="Send the buyer the seller's number">
                 <a href={waLink(buyerNumber, buyerIntroMessage(product, product.sellerPhone))} target="_blank" rel="noopener noreferrer"
-                  onClick={() => { record(); setSent((x) => ({ ...x, buyer: true })); }} className={`${btn(sent.buyer ? "outline" : "wa")} w-full`}>
-                  <IconWhatsApp className="w-4 h-4" /> {sent.buyer ? "Send again" : buyerNumber ? "Send to buyer" : "Send to buyer (pick their chat)"}
+                  onClick={() => { record(); setSent((x) => ({ ...x, buyer: true })); }} className={`${btn(sent.buyer ? "outline" : "wa")} w-full`} {...tip(sent.buyer ? "Send to buyer again" : "Send to buyer")}>
+                  <IconWhatsApp />
                 </a>
               </Step>
               <Step n={2} done={sent.seller} title={noWa ? "Call the seller: a buyer is coming" : "Tell the seller a buyer is coming"}>
                 {noWa ? (
-                  <a href={`tel:${product.sellerPhone}`} onClick={() => { record(); setSent((x) => ({ ...x, seller: true })); }} className={`${btn(sent.seller ? "outline" : "dark")} w-full`}>
-                    Call <span dir="ltr" className="tabular-nums">{fmtPhone(product.sellerPhone)}</span>
+                  <a href={`tel:${product.sellerPhone}`} onClick={() => { record(); setSent((x) => ({ ...x, seller: true })); }} className={`${btn(sent.seller ? "outline" : "dark")} w-full`} {...tip("Call the seller")}>
+                    <IconPhone className="w-4 h-4" /> <span dir="ltr" className="tabular-nums">{fmtPhone(product.sellerPhone)}</span>
                   </a>
                 ) : (
                   <a href={waLink(product.sellerPhone, sellerHeadsUpMessage(product, buyer))} target="_blank" rel="noopener noreferrer"
-                    onClick={() => { record(); setSent((x) => ({ ...x, seller: true })); }} className={`${btn(sent.seller ? "outline" : "wa")} w-full`}>
-                    <IconWhatsApp className="w-4 h-4" /> {sent.seller ? "Send again" : "Send to seller"}
+                    onClick={() => { record(); setSent((x) => ({ ...x, seller: true })); }} className={`${btn(sent.seller ? "outline" : "wa")} w-full`} {...tip(sent.seller ? "Send to seller again" : "Send to seller")}>
+                    <IconWhatsApp />
                   </a>
                 )}
               </Step>
             </div>
-            {(sent.buyer || sent.seller) ? (
+            {(sent.buyer || sent.seller) && (
               <button type="button" onClick={nextBuyer} className={`${btn("dark")} w-full`}>Next buyer</button>
-            ) : (
-              <p className="text-[11.5px] text-adm-fade">The first message records the connection; the item comes back in To do after 3 days to ask the seller whether it sold.</p>
             )}
           </>
         )}

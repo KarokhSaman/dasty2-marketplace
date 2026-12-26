@@ -47,7 +47,7 @@ export default function AdminLogsPage() {
 
   return (
     <div>
-      <PageHeader title="Admin log" sub="Who changed what, newest first" />
+      <PageHeader title="Admin log" />
       <div className="space-y-2.5 mb-4">
         <SearchBox value={q} onChange={setQ} placeholder="Search product, code, seller or admin" />
         <FilterChips value={who} onChange={setWho} options={[

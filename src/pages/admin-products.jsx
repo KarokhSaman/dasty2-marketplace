@@ -11,8 +11,8 @@ import ProductPanel from "@/components/admin/ProductPanel";
 import ReviewMode from "@/components/admin/ReviewMode";
 import { stillForSaleMessage } from "@/components/admin/buyerMessages";
 import { useProductActions } from "@/components/admin/useProductActions";
-import { FollowRow, SellerBlock, groupBySeller, ago, isUnchecked, lastChecked, UNCHECKED_DAYS } from "@/components/admin/followUps";
-import { PageHeader, SearchBox, FilterChips, Empty, Skeleton, btn, useToast, waLink, IconX, IconWhatsApp } from "@/components/admin/ui";
+import { FollowRow, SellerBlock, groupBySeller, ago, isUnchecked, lastChecked } from "@/components/admin/followUps";
+import { PageHeader, SearchBox, FilterChips, Empty, Skeleton, btn, useToast, waLink, IconX, IconWhatsApp, tip } from "@/components/admin/ui";
 
 const PAGE = 60;
 const TABS = [
@@ -112,7 +112,7 @@ export default function AdminProductsPage() {
       {sellerId && (
         <div className="flex items-center gap-2 mb-3 rounded-xl bg-st-sold-bg text-st-sold px-3 h-10 text-[13px] font-semibold">
           <span className="flex-1 truncate">Only {sellerName ?? "this seller"}'s products</span>
-          <button type="button" onClick={clearSeller} className="inline-flex items-center gap-1"><IconX className="w-4 h-4" /> Show all</button>
+          <button type="button" onClick={clearSeller} className="p-1" {...tip("Show all")}><IconX className="w-4 h-4" /></button>
         </div>
       )}
 
@@ -133,9 +133,6 @@ export default function AdminProductsPage() {
           options={TABS.map(([k, label]) => ({ value: k, label: label(), count: counts[k] ?? 0 }))} />
       </div>
 
-      {tab === "unchecked" && (
-        <p className="text-[12.5px] text-adm-fade mb-2">Live {UNCHECKED_DAYS}+ days without a check: ask the seller if it is still for sale. Still for sale clears it for another {UNCHECKED_DAYS} days. A seller's items are messaged together.</p>
-      )}
       {list.length === 0 ? (
         <RowList><Empty>{m.adminNoProducts()}</Empty></RowList>
       ) : tab === "unchecked" ? (
@@ -145,7 +142,7 @@ export default function AdminProductsPage() {
               {(many) => group.map((p) => (
                 <FollowRow key={p._id} product={p} onOpen={(x) => setOpenId(x._id)}
                   note={`· live ${ago(p.approvedAt ?? p.dateAdded)} days${p.availabilityCheckedAt ? `, checked ${ago(p.availabilityCheckedAt)}d ago` : ", not checked"}`}>
-                  {!many && <a href={waLink(p.sellerPhone, stillForSaleMessage(p))} target="_blank" rel="noopener noreferrer" className={btn("wa", "sm")}><IconWhatsApp className="w-3.5 h-3.5" /> Ask seller</a>}
+                  {!many && <a href={waLink(p.sellerPhone, stillForSaleMessage(p))} target="_blank" rel="noopener noreferrer" className={btn("wa", "sm")} {...tip("Ask seller")}><IconWhatsApp className="w-4 h-4" /></a>}
                   <button type="button" onClick={() => run(() => confirmAvailable({ id: p._id }), "Still for sale, checked")} className={btn("outline", "sm")}>Still for sale</button>
                   <button type="button" onClick={() => setOpenId(p._id)} className={btn("primary", "sm")}>Sold</button>
                   <button type="button" onClick={() => run(() => actions.markSoldElsewhere(p), "Sold elsewhere, seller notified")} className={btn("outline", "sm")}>Sold elsewhere</button>

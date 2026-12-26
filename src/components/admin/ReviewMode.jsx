@@ -15,7 +15,7 @@ import { RejectBox } from "@/components/admin/ProductPanel";
 import CustomSelect from "@/components/ui/CustomSelect";
 import { CATEGORY_CONFIG } from "@/lib/categories";
 import { brandFitsCategory, getBrandChoices } from "@/lib/brands";
-import { StoreTag, NoWhatsappTag, Code, Segmented, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, IconX, IconCheck, IconRotate, IconStar, IconTrash, IconCrop, IconScissors, IconWhatsApp } from "@/components/admin/ui";
+import { StoreTag, NoWhatsappTag, Code, Segmented, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, IconX, IconCheck, IconRotate, IconStar, IconTrash, IconCrop, IconScissors, IconWhatsApp, tip, IconPhone } from "@/components/admin/ui";
 import { combinedApprovalMessage } from "@/components/admin/approvalMessage";
 import { rejectionMessage, reasonKey } from "@/components/admin/rejectionMessage";
 import { StoryCropSheet } from "@/components/admin/ProductPanel";
@@ -28,16 +28,16 @@ const CONDITION = { new: () => m.conditionNew(), likenew: () => m.conditionLikeN
 // shown can be rotated, made the main one or deleted before deciding.
 // WhatsApp button for one seller: all their approved posts in one message.
 // A seller marked "No WhatsApp" gets a Call button instead.
-function SendButton({ seller, onSent, label }) {
+function SendButton({ seller, onSent }) {
   const { items } = seller;
   const sent = items.every((a) => a.sent);
   if (seller.noWa) {
-    return <a href={`tel:${seller.phone}`} onClick={() => onSent(items)} className={`${btn(sent ? "outline" : "dark", "sm")} shrink-0`}>{sent ? "Called" : "Call"}</a>;
+    return <a href={`tel:${seller.phone}`} onClick={() => onSent(items)} className={`${btn(sent ? "outline" : "dark", "sm")} shrink-0`} {...tip(sent ? "Called" : "Call")}>{sent ? <IconCheck className="w-4 h-4" /> : <IconPhone className="w-4 h-4" />}</a>;
   }
   return (
     <a href={waLink(seller.phone, seller.message ?? combinedApprovalMessage(items))} target="_blank" rel="noopener noreferrer"
-      onClick={() => onSent(items)} className={`${btn(sent ? "outline" : "wa", "sm")} shrink-0`}>
-      <IconWhatsApp className="w-4 h-4" /> {sent ? "Sent" : items.length > 1 ? `${label} (${items.length})` : label}
+      onClick={() => onSent(items)} className={`${btn(sent ? "outline" : "wa", "sm")} shrink-0`} {...tip(sent ? "Sent" : "Send on WhatsApp")}>
+      {sent ? <IconCheck className="w-4 h-4" /> : <IconWhatsApp className="w-4 h-4" />}
     </a>
   );
 }
@@ -317,7 +317,7 @@ export default function ReviewMode({ queue, onClose }) {
                         ? <p className="text-[12px] text-adm-fade truncate">{c.items[0].seq ? `#${c.items[0].seq} · ` : ""}{c.items[0].title}</p>
                         : <p className="text-[12px] text-adm-fade">{c.items.length} posts · {c.items.map((a) => (a.seq ? `#${a.seq}` : a.title)).join(", ")}</p>}
                     </div>
-                    <SendButton seller={c} onSent={markSent} label="Send" />
+                    <SendButton seller={c} onSent={markSent} />
                   </div>
                 ))}
               </div>
@@ -334,7 +334,7 @@ export default function ReviewMode({ queue, onClose }) {
                         : <p className="text-[12px] text-adm-fade">{c.items.length} posts · {c.items.map((a) => (a.seq ? `#${a.seq}` : a.title)).join(", ")}</p>}
                       <p dir="auto" className="text-[12px] text-st-rejected line-clamp-2 break-words">{c.reason}</p>
                     </div>
-                    <SendButton seller={c} onSent={markRejectSent} label="Send" />
+                    <SendButton seller={c} onSent={markRejectSent} />
                   </div>
                 ))}
               </div>
@@ -368,18 +368,18 @@ export default function ReviewMode({ queue, onClose }) {
                     </>
                   ) : turns ? (
                     <>
-                      <button type="button" onClick={() => setTurns((t) => (t + 1) % 4)} className={btn("outline", "sm")}><IconRotate className="w-4 h-4" /> Again</button>
-                      <button type="button" disabled={photoBusy} onClick={saveRotation} className={btn("dark", "sm")}><IconCheck className="w-4 h-4" /> Save rotation</button>
-                      <button type="button" onClick={() => setTurns(0)} className={btn("ghost", "sm")}>{m.adminCancel()}</button>
+                      <button type="button" onClick={() => setTurns((t) => (t + 1) % 4)} className={btn("outline", "sm")} {...tip("Rotate again")}><IconRotate className="w-4 h-4" /></button>
+                      <button type="button" disabled={photoBusy} onClick={saveRotation} className={btn("dark", "sm")} {...tip("Save rotation")}><IconCheck className="w-4 h-4" /></button>
+                      <button type="button" onClick={() => setTurns(0)} className={btn("ghost", "sm")} {...tip(m.adminCancel())}><IconX className="w-4 h-4" /></button>
                     </>
                   ) : (
                     <>
-                      <button type="button" disabled={photoBusy} onClick={() => setTurns(1)} className={btn("outline", "sm")}><IconRotate className="w-4 h-4" /> Rotate</button>
-                      <button type="button" disabled={photoBusy} onClick={() => setTrimming(true)} className={btn("outline", "sm")}><IconScissors className="w-4 h-4" /> Crop</button>
+                      <button type="button" disabled={photoBusy} onClick={() => setTurns(1)} className={btn("outline", "sm")} {...tip("Rotate")}><IconRotate className="w-4 h-4" /></button>
+                      <button type="button" disabled={photoBusy} onClick={() => setTrimming(true)} className={btn("outline", "sm")} {...tip("Crop")}><IconScissors className="w-4 h-4" /></button>
                       {photo === (p.mainPhotoIndex ?? 0) ? (
-                        <button type="button" disabled={photoBusy} onClick={() => setCropping(true)} className={btn("outline", "sm")}><IconCrop className="w-4 h-4" /> Story crop</button>
+                        <button type="button" disabled={photoBusy} onClick={() => setCropping(true)} className={btn("outline", "sm")} {...tip("Story crop")}><IconCrop className="w-4 h-4" /></button>
                       ) : (
-                        <button type="button" disabled={photoBusy} onClick={makeMain} className={btn("outline", "sm")}><IconStar className="w-4 h-4" /> Make main</button>
+                        <button type="button" disabled={photoBusy} onClick={makeMain} className={btn("outline", "sm")} {...tip("Make main")}><IconStar className="w-4 h-4" /></button>
                       )}
                       {photos.length > 1 && (
                         <button type="button" disabled={photoBusy} onClick={() => setConfirmDel(true)} className={`${btn("ghost", "sm")} ms-auto text-st-rejected`} aria-label="Delete photo"><IconTrash className="w-4 h-4" /></button>
@@ -398,7 +398,6 @@ export default function ReviewMode({ queue, onClose }) {
                     ))}
                   </div>
                 )}
-                <p className="lg:hidden text-center text-[11.5px] text-adm-fade mt-2">Swipe the photo right to approve, left to reject</p>
               </div>
 
               <div className="space-y-4 min-w-0">
@@ -441,7 +440,6 @@ export default function ReviewMode({ queue, onClose }) {
                       <p className={labelCls}>{m.fieldCondition()}</p>
                       <Segmented size="sm" value={draft.condition} onChange={(v) => !p.storeId && setDraft((d) => ({ ...d, condition: v }))}
                         options={Object.entries(CONDITION).map(([value, label]) => ({ value, label: label() }))} />
-                      {p.storeId && <p className="text-[11.5px] text-adm-fade mt-1">Store products are always new.</p>}
                     </div>
                     <div>
                       <label htmlFor="rv-desc" className={labelCls}>{m.fieldDescription()}</label>

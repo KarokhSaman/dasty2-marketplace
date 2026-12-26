@@ -7,7 +7,7 @@ import { errorMessage } from "@/lib/errors";
 import OfferTicker from "@/components/seller/OfferTicker";
 import {
   PageHeader, Card, Panel, SectionTitle, ConfirmBox, AmountInput, Empty, Skeleton, btn, fmtIQD, inputCls, labelCls,
-  useToast, IconPlus, IconTrash,
+  useToast, IconPlus, IconTrash, tip,
 } from "@/components/admin/ui";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -292,8 +292,8 @@ export default function AdminOffersPage() {
 
   return (
     <div>
-      <PageHeader title={m.adminOffers()} sub="Lower or no service fee for a set time"
-        actions={<button type="button" onClick={() => setForm({ initial: blank() })} className={btn("primary")}><IconPlus className="w-4 h-4" /> New offer</button>} />
+      <PageHeader title={m.adminOffers()}
+        actions={<button type="button" onClick={() => setForm({ initial: blank() })} className={btn("primary")} {...tip("New offer")}><IconPlus /></button>} />
       {hero}
       <div className="flex items-center gap-2 mb-2">
         <h2 className="text-[14px] font-bold">Planned and past offers</h2>

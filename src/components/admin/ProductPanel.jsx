@@ -25,11 +25,11 @@ import { rejectionMessage, REASON_SEPARATOR } from "@/components/admin/rejection
 import { VisitorStats, useProductStats } from "@/components/admin/productStats";
 import SellerPanel from "@/components/admin/SellerPanel";
 import ConnectBuyer, { BuyerLeads } from "@/components/admin/ConnectBuyer";
-import { thankYouMessage } from "@/components/admin/buyerMessages";
+import { editLinkMessage, priceUpdatedMessage, thankYouMessage } from "@/components/admin/buyerMessages";
 import {
   Panel, StatusChip, StoreTag, NoWhatsappTag, Code, SectionTitle, Segmented, Switch, ConfirmBox, AmountInput, Avatar, Thumb,
   btn, fmtIQD, inputCls, labelCls, useToast, useCopy, waLink, waUsername, ltrPhone, fmtPhone,
-  IconRotate, IconStar, IconTrash, IconCheck, IconX, IconCopy, IconWhatsApp, IconExternal, IconCrop, IconChevron, IconScissors,
+  IconRotate, IconStar, IconTrash, IconCheck, IconX, IconCopy, IconWhatsApp, IconExternal, IconCrop, IconChevron, IconScissors, IconPhone, tip,
 } from "@/components/admin/ui";
 
 const CONDITIONS = [
@@ -91,7 +91,6 @@ export function RejectBox({ onReject, onCancel, busy }) {
         <button type="button" disabled={!reason.trim() || busy} onClick={() => onReject(reason)} className={`${btn("primary")} flex-1`}>{m.adminRejectSubmit()}</button>
         {onCancel && <button type="button" onClick={onCancel} className={`${btn("outline")} flex-1`}>{m.adminCancel()}</button>}
       </div>
-      <p className="text-[11.5px] text-adm-soft">Tap one or more reasons. The seller is notified with them and can fix and resubmit.</p>
     </div>
   );
 }
@@ -383,7 +382,6 @@ export function StoryCropSheet({ url, saved, onClose, onSave }) {
           <div className="absolute inset-0 pointer-events-none opacity-40"
             style={{ backgroundImage: "linear-gradient(90deg, transparent calc(33.33% - 0.5px), #fff calc(33.33% - 0.5px), #fff calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), #fff calc(66.66% - 0.5px), #fff calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)), linear-gradient(transparent calc(33.33% - 0.5px), #fff calc(33.33% - 0.5px), #fff calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), #fff calc(66.66% - 0.5px), #fff calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px))" }} />
         </div>
-        <p className="text-[12px] text-white/60 mt-2.5 px-6 text-center">Drag to move · pinch or use the slider to zoom · zoom out to fit the whole photo</p>
         <div className="flex items-center gap-3 w-full max-w-[360px] px-6 mt-2">
           <span className="text-white/60">−</span>
           <input type="range" min={minZ} max="4" step="any" value={view?.z ?? 1} aria-label="Zoom"
@@ -401,7 +399,6 @@ export function StoryCropSheet({ url, saved, onClose, onSave }) {
             </div>
             <img src="/story-card.png" alt="" className="absolute" style={{ left: mini * 0.04, width: mini * 0.92, bottom: mini * 16 / 9 * 0.06 }} />
           </div>
-          <p className="text-[12.5px] text-white/75 leading-snug">How it shows in the story. Anything outside the frame is left out.</p>
         </div>
       </div>
       <div className="flex gap-2.5 px-4 pt-3" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
@@ -413,34 +410,71 @@ export function StoryCropSheet({ url, saved, onClose, onSave }) {
   );
 }
 
+// One ready message: its name, then copy and WhatsApp.
+function MessageRow({ name, text, phone, off, note }) {
+  const copy = useCopy();
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 min-w-0">
+        <p className="text-[13px] font-semibold">{name}</p>
+        {note && <p className="text-[11.5px] text-adm-fade">{note}</p>}
+      </div>
+      <button type="button" disabled={off} onClick={() => copy(text, "Message copied")} className={`${btn("outline", "sm")} shrink-0`} {...tip(`Copy: ${name}`)}>
+        <IconCopy className="w-4 h-4" />
+      </button>
+      {phone && !off && (
+        <a href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" className={`${btn("wa", "sm")} shrink-0`} {...tip(`Send on WhatsApp: ${name}`)}>
+          <IconWhatsApp className="w-4 h-4" />
+        </a>
+      )}
+    </div>
+  );
+}
+
+// Every message for the seller of this product. When they ask to change
+// something: send the edit link, or change the price here and tell them.
+// `unsaved`: the price in the form isn't saved yet.
+function SellerMessages({ product: p, noWa, unsaved }) {
+  const phone = noWa ? null : p.sellerPhone;
+  return (
+    <div className="col-span-2 rounded-xl bg-adm-sunk px-3 py-2.5 space-y-2">
+      <p className="text-[12px] font-semibold text-adm-soft">Messages</p>
+      {p.status === "approved" && <MessageRow name="Approved" text={approvalMessage(p)} phone={phone} />}
+      {p.status === "rejected" && p.notes && <MessageRow name="Rejected" text={rejectionMessage(p, p.notes)} phone={phone} />}
+      <MessageRow name="How to edit" text={editLinkMessage(p)} phone={phone} />
+      {p.status === "approved" && <MessageRow name="Price updated" text={priceUpdatedMessage(p)} phone={phone} off={unsaved} note={unsaved && "Save the new price first"} />}
+    </div>
+  );
+}
+
 // A paid sale: the same short thank-you to the seller and to the buyer. The
 // app doesn't know which connected buyer bought it, so each buyer with a
-// number gets their own button; Copy message covers the rest.
+// number gets their own button; copying the message covers the rest.
 function ThankYouRow({ product: p, noWa }) {
   const leads = useQuery(api.leads.listForProduct, { id: p._id });
   const copy = useCopy();
   const text = thankYouMessage();
   const seen = new Set();
   const buyers = (leads ?? []).filter((l) => l.buyerPhone && !waUsername(l.buyerPhone) && !seen.has(l.buyerPhone) && seen.add(l.buyerPhone));
+  const send = (key, phone, who) => (
+    <div key={key} className="flex items-center gap-2">
+      <span className="flex-1 min-w-0 text-[13px]">{who} <span dir="ltr" className="tabular-nums text-adm-soft">{fmtPhone(phone)}</span></span>
+      <a href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" className={`${btn("wa", "sm")} shrink-0`} {...tip(`Send thank-you: ${who}`)}>
+        <IconWhatsApp className="w-4 h-4" />
+      </a>
+    </div>
+  );
   return (
     <div className="mt-3 rounded-xl border border-adm-line bg-adm-surface p-3 space-y-2">
-      <p className="text-[12.5px] font-semibold">Thank-you message</p>
-      <div className="grid grid-cols-2 gap-2">
-        {p.sellerPhone && !noWa && (
-          <a href={waLink(p.sellerPhone, text)} target="_blank" rel="noopener noreferrer" className={`${btn("wa", "sm")} col-span-2`}>
-            <IconWhatsApp className="w-4 h-4" /> Send to seller
-          </a>
-        )}
-        {buyers.map((l) => (
-          <a key={l._id} href={waLink(l.buyerPhone, text)} target="_blank" rel="noopener noreferrer" className={`${btn("outline", "sm")} col-span-2`}>
-            <IconWhatsApp className="w-4 h-4" /> Send to buyer <span dir="ltr" className="tabular-nums">{fmtPhone(l.buyerPhone)}</span>
-          </a>
-        ))}
-        <button type="button" onClick={() => copy(text, "Message copied")} className={`${btn("ghost", "sm")} col-span-2`}>
-          <IconCopy className="w-4 h-4" /> Copy message
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-[12.5px] font-semibold">Thank-you message</p>
+        <button type="button" onClick={() => copy(text, "Message copied")} className={btn("outline", "sm")} {...tip("Copy message")}>
+          <IconCopy className="w-4 h-4" />
         </button>
       </div>
-      {leads && !buyers.length && <p className="text-[11.5px] text-adm-fade">No buyer number saved for this sale. Copy the message to send it to the buyer.</p>}
+      {p.sellerPhone && !noWa && send("seller", p.sellerPhone, "Seller")}
+      {buyers.map((l) => send(l._id, l.buyerPhone, "Buyer"))}
+      {leads && !buyers.length && <p className="text-[11.5px] text-adm-fade">No buyer number saved for this sale</p>}
     </div>
   );
 }
@@ -488,7 +522,7 @@ function FeeReceiptRow({ product: p, toast }) {
         <img {...photoProps(p.feeReceiptUrl, 140)} alt="Payment receipt" className="w-12 h-12 rounded-lg object-cover shrink-0" />
         <span className="flex-1 min-w-0">
           <span className="block text-[12.5px] font-bold text-st-approved">{p.status === "paid" ? "Payment receipt" : "Receipt uploaded — confirm the payment"}</span>
-          <span className="block text-[11.5px] text-adm-soft">Tap to view{when ? ` · sent ${when}` : ""}</span>
+          <span className="block text-[11.5px] text-adm-soft">{when ? `Sent ${when}` : ""}</span>
         </span>
         <IconChevron className="w-4 h-4 text-adm-fade shrink-0 rtl:rotate-180" />
       </button>
@@ -548,7 +582,6 @@ function LinkReceiptRow({ product: p, actions, toast }) {
               <button type="button" disabled={busy} onClick={() => link(o)} className={`${btn("outline", "sm")} shrink-0`}>Link</button>
             </div>
           ))}
-          <p className="text-[11px] text-adm-fade">Uses the same photo, so no extra storage.</p>
         </div>
       )}
     </div>
@@ -621,9 +654,11 @@ function SponsorBox({ product, actions, toast }) {
         <span className={`w-9 h-9 rounded-xl grid place-items-center ${on ? "bg-st-pending-bg text-st-pending" : "bg-adm-sunk text-adm-fade"}`}><IconStar filled={on} className="w-[18px] h-[18px]" /></span>
         <div className="flex-1 min-w-0">
           <p className="text-[14px] font-semibold">Sponsored</p>
-          <p className="text-[12px] text-adm-fade">
-            {on ? [product.featuredUntil ? `Until ${product.featuredUntil}` : "No end date", product.featuredPosition ? `Position #${product.featuredPosition}` : "Auto position"].join(" · ") : "Shows at the top of the home page"}
-          </p>
+          {on && (
+            <p className="text-[12px] text-adm-fade">
+              {[product.featuredUntil ? `Until ${product.featuredUntil}` : "No end date", product.featuredPosition ? `Position #${product.featuredPosition}` : "Auto position"].join(" · ")}
+            </p>
+          )}
         </div>
         <Switch checked={on || open} label="Sponsored" onChange={(v) => { if (on && !v) setConfirmStop(true); else setOpen(v); }} />
       </div>
@@ -646,7 +681,6 @@ function SponsorBox({ product, actions, toast }) {
                   className={`h-9 rounded-lg text-[12.5px] font-semibold ${pos === n ? "bg-adm-ink text-adm-surface" : "bg-adm-sunk text-adm-soft"}`}>{n ?? "Auto"}</button>
               ))}
             </div>
-            <p className="text-[11.5px] text-adm-fade mt-1">1 shows first. Auto puts it after the numbered ones, newest first.</p>
           </div>
           <button type="button" onClick={start} disabled={busy} className={`${btn("dark")} w-full`}>Sponsor for {len.label.toLowerCase()}</button>
         </div>
@@ -761,12 +795,12 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
       }
       footer={
         <>
-          <button type="button" onClick={() => setConfirmDelete(true)} className={btn("ghost")} aria-label="Delete product">
-            <IconTrash className="w-4 h-4" /> <span className="max-sm:hidden">{m.adminDelete()}</span>
+          <button type="button" onClick={() => setConfirmDelete(true)} className={btn("ghost")} {...tip("Delete product")}>
+            <IconTrash className="w-4 h-4" />
           </button>
           {p.status === "approved" && (
-            <a href={`/products/${p._id}`} target="_blank" rel="noopener noreferrer" className={btn("ghost")} aria-label="Open on the site">
-              <IconExternal className="w-4 h-4" /> <span className="max-sm:hidden">On site</span>
+            <a href={`/products/${p._id}`} target="_blank" rel="noopener noreferrer" className={btn("ghost")} {...tip("Open on the site")}>
+              <IconExternal className="w-4 h-4" />
             </a>
           )}
           <div className="flex-1" />
@@ -851,7 +885,6 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
               <>
                 <label htmlFor="own-profit" className="block pt-1 text-[12px] font-bold text-st-paid">Our profit on this sale (IQD)</label>
                 <AmountInput id="own-profit" value={ownProfit} onChange={setOwnProfit} />
-                <p className="text-[11.5px] text-adm-soft">Our own stock: this profit shows in fees owed while it's sold, and counts in total earned once you mark it paid.</p>
               </>
             )}
             <p className="text-[11.5px] text-adm-soft">
@@ -903,7 +936,6 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
         </div>
         {/* on paid too: the story is often remembered only after the fee is in */}
         {(p.status === "sold" || p.status === "paid") && <SoldStoryButton product={p} toast={toast} />}
-        <p className="text-[11.5px] text-adm-fade mt-1.5">Rotate turns the preview first; ✓ saves it once. The scissors crop the photo itself, everywhere it shows. The star makes a photo the main one; the red crop button on the main photo sets how it sits in the Instagram story. Add photo uploads your own shots, up to {MAX_PHOTOS}.</p>
       </section>
 
       {/* Money */}
@@ -946,7 +978,6 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
           <p className={labelCls}>{m.fieldCondition()}</p>
           <Segmented size="sm" value={condition} onChange={(v) => !p.storeId && setCondition(v)}
             options={CONDITIONS.map((c) => ({ value: c.value, label: c.label() }))} />
-          {p.storeId && <p className="text-[11.5px] text-adm-fade mt-1">Store products are always new.</p>}
         </div>
         <div>
           <label htmlFor="d-price" className={labelCls}>{soldish ? "Sale price (IQD)" : m.fieldPrice()}</label>
@@ -992,23 +1023,16 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
           {p.sellerPhone && (
             <div className="grid grid-cols-2 gap-2">
               {noWa
-                ? <a href={`tel:${p.sellerPhone}`} className={btn("dark")}>Call</a>
-                : <a href={waLink(p.sellerPhone)} target="_blank" rel="noopener noreferrer" className={btn("wa")}><IconWhatsApp className="w-4 h-4" /> WhatsApp</a>}
-              <button type="button" onClick={() => copy(`${m.adminContact()} ${ltrPhone(p.sellerPhone)}`, "Number copied")} className={btn("outline")}><IconCopy className="w-4 h-4" /> {m.copyNumber()}</button>
-              {p.status === "approved" && !noWa && (
-                <a href={waLink(p.sellerPhone, approvalMessage(p))} target="_blank" rel="noopener noreferrer" className={`${btn("wa")} col-span-2`}>
-                  <IconWhatsApp className="w-4 h-4" /> Send approval message
-                </a>
-              )}
-              {p.status === "rejected" && p.notes && !noWa && (
-                <a href={waLink(p.sellerPhone, rejectionMessage(p, p.notes))} target="_blank" rel="noopener noreferrer" className={`${btn("wa")} col-span-2`}>
-                  <IconWhatsApp className="w-4 h-4" /> Send rejection message
-                </a>
-              )}
+                ? <a href={`tel:${p.sellerPhone}`} className={btn("dark")} {...tip("Call")}><IconPhone /></a>
+                : <a href={waLink(p.sellerPhone)} target="_blank" rel="noopener noreferrer" className={btn("wa")} {...tip("WhatsApp")}><IconWhatsApp /></a>}
+              <button type="button" onClick={() => copy(`${m.adminContact()} ${ltrPhone(p.sellerPhone)}`, "Number copied")} className={btn("outline")} {...tip(m.copyNumber())}><IconCopy /></button>
               {p.status === "approved" && (
                 <button type="button" onClick={() => setConnecting(true)} className={`${btn("primary")} col-span-2`}>
-                  <IconWhatsApp className="w-4 h-4" /> Connect a buyer{p.leadCount ? ` · ${p.leadCount} so far` : ""}
+                  Connect a buyer{p.leadCount ? ` · ${p.leadCount} so far` : ""}
                 </button>
+              )}
+              {["pending", "approved", "rejected"].includes(p.status) && (
+                <SellerMessages product={p} noWa={noWa} unsaved={!!price && price !== p.price} />
               )}
               {p.leadCount ? (
                 <div className="col-span-2 rounded-xl bg-adm-sunk px-3 py-2">

@@ -61,6 +61,19 @@ export function stillForSaleMessage(input) {
   return renderTemplate("stillForSale", { title: list[0].title, code: code(list[0]) });
 }
 
+// A seller wants to change a post: the link opens that post's edit page, after
+// login if they are signed out.
+export function editLinkMessage(p) {
+  return renderTemplate("editLink", {
+    title: p.title, code: code(p),
+    link: `${window.location.origin}/seller/products/${p._id}/edit`,
+  });
+}
+
+export function priceUpdatedMessage(p) {
+  return renderTemplate("priceUpdated", { title: p.title, code: code(p), price: amount(p.price) });
+}
+
 // After a paid sale: the same short thank-you to the seller and to the buyer.
 export function thankYouMessage() {
   return renderTemplate("thankYou", {});
