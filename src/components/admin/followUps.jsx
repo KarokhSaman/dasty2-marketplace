@@ -1,4 +1,4 @@
-import { btn, Code, Thumb, waLink, IconWhatsApp } from "@/components/admin/ui";
+import { btn, Code, Thumb, waLink, IconWhatsApp, tip } from "@/components/admin/ui";
 
 export const DAY = 86400000;
 export const ago = (iso) => Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
@@ -52,8 +52,8 @@ export function SellerBlock({ group, message, children }) {
       {many && (
         <div className="flex items-center gap-2 px-1.5 py-1.5">
           <span className="text-[11.5px] font-semibold text-adm-soft flex-1 min-w-0">{group.length} items from one seller</span>
-          <a href={waLink(group[0].sellerPhone, message(group))} target="_blank" rel="noopener noreferrer" className={btn("wa", "sm")}>
-            <IconWhatsApp className="w-3.5 h-3.5" /> Ask seller
+          <a href={waLink(group[0].sellerPhone, message(group))} target="_blank" rel="noopener noreferrer" className={btn("wa", "sm")} {...tip("Ask seller")}>
+            <IconWhatsApp className="w-4 h-4" />
           </a>
         </div>
       )}

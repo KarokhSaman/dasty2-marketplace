@@ -229,6 +229,11 @@ function HeaderActions() {
           </a>}
         </>
       ) : (
+        <>
+        {/* On phones Log in is in the bottom bar */}
+        <a href="/seller/login" className="hidden lg:inline-flex items-center h-8 px-3 text-[12.5px] font-semibold rounded-full border border-[var(--color-hairline)] bg-white text-[var(--color-ink)] hover:border-[var(--color-ember-300)] transition-colors whitespace-nowrap">
+          {m.navLogin()}
+        </a>
         <a
           // After login (and profile) this seller is taken to the add form.
           href="/seller/login?next=add"
@@ -237,6 +242,7 @@ function HeaderActions() {
           <PlusIcon className="w-3 h-3" />
           {m.sellNow()}
         </a>
+        </>
       )}
     </div>
   );
@@ -331,6 +337,13 @@ function SmartBottomNav() {
             </svg>
             <span className={`text-[9px] font-bold transition-all ${isAccount ? "text-[var(--color-ember-600)]" : "text-[var(--color-ink-soft)]"}`}>{m.navAccount()}</span>
           </Link>
+
+          <a href="/seller/login" className="flex flex-1 flex-col items-center gap-0.5 py-1 transition-all">
+            <svg className="w-6 h-6 text-[var(--color-ink-soft)] rtl:-scale-x-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M11 16l4-4m0 0l-4-4m4 4H3m8-8h6a3 3 0 013 3v10a3 3 0 01-3 3h-6"/>
+            </svg>
+            <span className="text-[9px] font-bold text-[var(--color-ink-soft)]">{m.navLogin()}</span>
+          </a>
         </div>
       </nav>
     </>

@@ -11,7 +11,7 @@ import { photoProps } from "@/lib/images";
 import { useProductActions } from "@/components/admin/useProductActions";
 import {
   PageHeader, Card, Avatar, Code, ConfirmBox, Empty, Skeleton, Panel, btn, fmtIQD, useToast, useCopy, waLink, waUsername, fmtPhone,
-  IconWhatsApp, IconCopy, IconCheck, IconChevron, IconX,
+  IconWhatsApp, IconCopy, IconCheck, IconChevron, IconX, tip,
 } from "@/components/admin/ui";
 
 const receiptDate = (at) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -67,7 +67,7 @@ function SellerFees({ group, onOpen, onPaid }) {
           <img {...photoProps(group.receipt.url, 140)} alt="Payment receipt" className="w-12 h-12 rounded-lg object-cover shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="text-[12.5px] font-bold text-st-approved">Receipt uploaded — confirm the payment</p>
-            <p className="text-[11.5px] text-adm-soft">Tap to view · {receiptDate(group.receipt.at)}</p>
+            <p className="text-[11.5px] text-adm-soft">{receiptDate(group.receipt.at)}</p>
           </div>
           <IconChevron className="w-4 h-4 text-adm-fade shrink-0 rtl:rotate-180" />
         </button>
@@ -119,16 +119,15 @@ function SellerFees({ group, onOpen, onPaid }) {
             group.receipt && left ? ` The receipt comes off the other ${left}, which still owe.` : ""}`}
           confirmLabel={`Mark ${chosen.length} paid`} onConfirm={payChosen} onCancel={() => setConfirm(false)} />
       ) : (
-        <div className="grid grid-cols-2 lg:flex lg:flex-wrap gap-2">
+        <div className="flex gap-2">
           {group.phone && !group.receipt ? (
-            <a href={waLink(group.phone, text)} target="_blank" rel="noopener noreferrer" className={`${btn("wa")} lg:flex-none`}>
-              <IconWhatsApp className="w-4 h-4" /> Send reminder
+            <a href={waLink(group.phone, text)} target="_blank" rel="noopener noreferrer" className={btn("wa")} {...tip("Send reminder")}>
+              <IconWhatsApp />
             </a>
           ) : null}
-          <button type="button" onClick={() => copy(text, "Message copied")} className={btn("outline")}><IconCopy className="w-4 h-4" /> Copy message</button>
+          <button type="button" onClick={() => copy(text, "Message copied")} className={btn("outline")} {...tip("Copy message")}><IconCopy /></button>
           <button type="button" onClick={() => setShowMsg((v) => !v)} className={`${btn("ghost")} max-lg:hidden`}>{showMsg ? "Hide message" : "See message"}</button>
-          <button type="button" disabled={!chosen.length} onClick={() => setConfirm(true)} className={`${btn("dark")} col-span-2 lg:ms-auto`}>
-            <IconCheck className="w-4 h-4" />
+          <button type="button" disabled={!chosen.length} onClick={() => setConfirm(true)} className={`${btn("dark")} !px-2 lg:!px-4 max-lg:flex-1 lg:ms-auto`}>
             {!chosen.length ? "Tick sales to mark paid" : `${allPicked ? "Mark all" : "Mark"} ${chosen.length} paid · ${fmtIQD(chosenTotal)}`}
           </button>
         </div>
@@ -146,10 +145,10 @@ function ThankLink({ phone, label, sub, sent, onSent }) {
         {sub && <span className="block text-[11.5px] text-adm-soft truncate">{sub}</span>}
       </span>
       {sent ? (
-        <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-st-approved shrink-0"><IconCheck className="w-4 h-4" /> Sent</span>
+        <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-st-approved shrink-0 px-3" role="img" {...tip("Sent")}><IconCheck className="w-4 h-4" /></span>
       ) : (
-        <a href={waLink(phone, thankYouMessage())} target="_blank" rel="noopener noreferrer" onClick={onSent} className={`${btn("wa", "sm")} shrink-0`}>
-          <IconWhatsApp className="w-4 h-4" /> Send thank-you
+        <a href={waLink(phone, thankYouMessage())} target="_blank" rel="noopener noreferrer" onClick={onSent} className={`${btn("wa", "sm")} shrink-0`} {...tip("Send thank-you")}>
+          <IconWhatsApp className="w-4 h-4" />
         </a>
       )}
     </div>
@@ -227,7 +226,6 @@ export default function AdminFeesPage() {
               {g.items.map((p) => <BuyerThanks key={p._id} item={p} sent={sent.has(p._id)} onSent={() => markSent(p._id)} />)}
             </div>
           ))}
-          <p className="text-[11.5px] text-adm-fade">The buyer shown is the last one connected for that sale. If someone else bought it, open the sale: it lists every connected buyer.</p>
         </Card>
       )}
       {groups.length === 0 ? (

@@ -11,7 +11,7 @@ import { CATEGORY_CONFIG } from "@/lib/categories";
 import { formatAmount } from "@/components/ui";
 import MomStories from "@/components/admin/MomStories";
 import {
-  PageHeader, Card, Empty, Skeleton, Segmented, FilterChips, Switch, Code, Thumb, btn, fmtIQD, useToast, useCopy, IconCheck, IconCopy, IconStar,
+  PageHeader, Card, Empty, Skeleton, Segmented, FilterChips, Switch, Code, Thumb, btn, fmtIQD, useToast, useCopy, IconCheck, IconCopy, IconStar, tip,
 } from "@/components/admin/ui";
 
 // Icons for the three make buttons
@@ -166,8 +166,8 @@ function StoryCard({ story, onCopy, copied }) {
   return (
     <div className="rounded-2xl border border-adm-line bg-adm-surface p-1.5">
       <img src={story.url} alt={`Story ${story.product.seq ?? ""}`} className="w-full aspect-[9/16] rounded-xl object-cover bg-adm-sunk" />
-      <button type="button" onClick={onCopy} className={`${btn(copied ? "approve" : "outline", "sm")} w-full mt-1.5`}>
-        {copied ? <IconCheck className="w-3.5 h-3.5" /> : <IconCopy className="w-3.5 h-3.5" />} {copied ? "Link copied" : "Copy link"}
+      <button type="button" onClick={onCopy} className={`${btn(copied ? "approve" : "outline", "sm")} w-full mt-1.5`} {...tip(copied ? "Link copied" : "Copy link")}>
+        {copied ? <IconCheck className="w-3.5 h-3.5" /> : <IconCopy className="w-3.5 h-3.5" />}
       </button>
     </div>
   );
@@ -313,7 +313,7 @@ export default function AdminStoriesPage() {
   if (mode === "moms") {
     return (
       <div className="max-w-[760px]">
-        <PageHeader title="Stories" sub="The weekly هەینیی دایکان story: tips for mothers, then related products if you like" />
+        <PageHeader title="Stories" />
         <Segmented options={MODES} value={mode} onChange={setMode} className="mb-3" />
         <MomStories products={live} Row={PickRow} productLink={productLink}
           makeProductStory={(p, i, noPrice) => buildStoryImage({ ...storyFor(p, noPrice), theme: i })} />
@@ -345,8 +345,8 @@ export default function AdminStoriesPage() {
         <div className="rounded-2xl border border-adm-line bg-adm-surface p-3 mb-24">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-[13px] font-semibold">Caption</span>
-            <button type="button" onClick={() => copy(reel.caption, "Caption copied")} className={btn("primary", "sm")}>
-              <IconCopy className="w-3.5 h-3.5" /> Copy caption
+            <button type="button" onClick={() => copy(reel.caption, "Caption copied")} className={btn("primary", "sm")} {...tip("Copy caption")}>
+              <IconCopy className="w-4 h-4" />
             </button>
           </div>
           <p dir="rtl" lang="ckb" className="whitespace-pre-wrap text-start text-[13.5px] leading-relaxed text-adm-soft select-all">{reel.caption}</p>
@@ -382,7 +382,7 @@ export default function AdminStoriesPage() {
 
   return (
     <div className="max-w-[760px]">
-      <PageHeader title="Stories" sub={`Pick up to ${MAX} live products, then make their stories or Spotlights at once, or one reel of up to ${REEL_MAX}`} />
+      <PageHeader title="Stories" />
       <Segmented options={MODES} value={mode} onChange={setMode} className="mb-2" />
       <Segmented options={LISTS} value={list} onChange={setList} className="mb-2.5" size="sm" />
       {categories.length > 2 && <div className="mb-2.5"><FilterChips options={categories} value={cat} onChange={setCategory} /></div>}

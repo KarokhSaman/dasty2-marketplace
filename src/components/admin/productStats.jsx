@@ -48,10 +48,10 @@ export function VisitorStats({ product: p, stats: s }) {
             {box("Connected", p.leadCount ?? 0)}
           </div>
           {tip && <p className="mt-2 text-[12.5px] font-semibold bg-st-sold-bg text-st-sold rounded-xl px-3 py-2">{tip}</p>}
-          <p className="text-[11.5px] text-adm-fade mt-1.5">Views and taps counted since {day(s.since)}. Only admins see this.</p>
+          <p className="text-[11.5px] text-adm-fade mt-1.5">Since {day(s.since)}</p>
         </>
       ) : (
-        <p className="text-[12.5px] text-adm-fade">Nobody has been counted yet. Only admins see this.</p>
+        <p className="text-[12.5px] text-adm-fade">No visitors yet</p>
       )}
     </section>
   );

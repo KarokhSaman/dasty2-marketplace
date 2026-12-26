@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvex, useConvexAuth, useMutation, useQuery } from "convex/react";
 import * as m from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { getCityOptions } from "@/lib/cities";
@@ -8,12 +8,11 @@ import BottomSheet from "@/components/ui/BottomSheet";
 import { api } from "@/convex/_generated/api";
 import { TEXT_LIMITS } from "@/convex/limits";
 import { guessCity } from "@/lib/geo";
-import { sellerNextPath } from "@/lib/sellerNext";
+import { returningSellerPath, sellerNextPath } from "@/lib/sellerNext";
 
 // Where to go once the profile is saved: see sellerNextPath.
-function nextPath() {
-  return sellerNextPath(new URLSearchParams(window.location.search).get("next"));
-}
+const nextParam = () => new URLSearchParams(window.location.search).get("next");
+const nextPath = () => sellerNextPath(nextParam());
 
 function ErrorBox({ message }) {
   return (
@@ -204,6 +203,7 @@ function ProfileForm({ phone }) {
 export default function SellerCompleteProfilePage() {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const navigate = useNavigate();
+  const convex = useConvex();
   const me = useQuery(api.users.getCurrent, isAuthenticated ? {} : "skip");
 
   useEffect(() => {
@@ -215,9 +215,12 @@ export default function SellerCompleteProfilePage() {
     if (me === undefined) return; // still loading
     // No user row (shouldn't happen post-verify) or already-completed profile.
     if (me && me.name && me.name.trim()) {
-      navigate({ href: nextPath(), replace: true });
+      let left = false;
+      returningSellerPath(nextParam(), () => convex.query(api.products.getBySeller, {}))
+        .then((href) => { if (!left) navigate({ href, replace: true }); });
+      return () => { left = true; };
     }
-  }, [isLoading, isAuthenticated, me, navigate]);
+  }, [isLoading, isAuthenticated, me, navigate, convex]);
 
   const showForm = isAuthenticated && me !== undefined && (!me || !me.name || !me.name.trim());
 

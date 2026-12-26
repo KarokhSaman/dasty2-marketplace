@@ -92,9 +92,6 @@ function StoreForm({ initial, submitLabel, onSubmit, onCancel, sellerOptions }) 
           searchPlaceholder="Search by name or phone"
           options={[{ value: "", label: "No linked account" }, ...sellerOptions]}
         />
-        <p className="text-[11px] text-[var(--color-ink-fade)] mt-1">
-          This account sees the store's products and fees in its dashboard, and its own listings are locked to this store.
-        </p>
       </div>
       <div>
         <p className="text-[11px] font-semibold text-[var(--color-ink-fade)] uppercase tracking-wide mb-1">Store city</p>
@@ -107,7 +104,7 @@ function StoreForm({ initial, submitLabel, onSubmit, onCancel, sellerOptions }) 
           options={[{ value: "", label: "Use the posting seller's city" }, ...IRAQ_CITIES.map((c) => ({ value: c, label: c }))]}
         />
         <p className="text-[11px] text-[var(--color-ink-fade)] mt-1">
-          Products of this store show this city, whoever posts them. Changing it updates the store's existing products too.
+          Also changes its existing products
         </p>
       </div>
       {error && <p className="text-xs text-red-500">{error}</p>}
@@ -211,10 +208,7 @@ function StoreMenu({ store, sellerOptions, onSave, onDelete }) {
       </div>
     ) : view === "discount" ? (
       <div className="p-4">
-        <p className="text-[13px] font-semibold text-[var(--color-ink)] mb-1">Discount for {store.name}</p>
-        <p className="text-xs text-[var(--color-ink-fade)] mb-3">
-          Applies to every product of this store between the two dates. The service fee is worked out on the discounted price.
-        </p>
+        <p className="text-[13px] font-semibold text-[var(--color-ink)] mb-3">Discount for {store.name}</p>
         <div className="space-y-2 mb-3">
           <div className="relative" dir="ltr">
             <input type="number" inputMode="decimal" min="1" max="90" value={percent}

@@ -10,7 +10,7 @@ import CustomSelect from "@/components/ui/CustomSelect";
 import { whatsappState } from "@/components/admin/whatsappCheck";
 import { errorMessage } from "@/lib/errors";
 import { ago } from "@/components/admin/followUps";
-import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, NoWhatsappTag, Empty, Skeleton, fmtPhone, waLink, btn, useToast, IconWhatsApp, IconCheck, IconX } from "@/components/admin/ui";
+import { PageHeader, SearchBox, FilterChips, Avatar, StoreTag, NoWhatsappTag, Empty, Skeleton, fmtPhone, waLink, btn, useToast, IconWhatsApp, IconCheck, IconX, tip, IconPhone } from "@/components/admin/ui";
 
 const SORTS = [
   { value: "newest", label: "Newest" },
@@ -124,7 +124,6 @@ export default function AdminSellersPage() {
 
       {filter === "checkWa" && (
         <div className="mb-3 space-y-2">
-          <p className="text-[12.5px] text-adm-soft">Open the chat. If the number has no WhatsApp, WhatsApp says so. You don't need to send anything. Then mark what you saw.</p>
           {lastMark && (
             <div className="flex items-center gap-3 rounded-xl bg-adm-sunk px-3 py-2">
               <p className="flex-1 min-w-0 text-[12.5px] font-semibold truncate"><bdi>{lastMark.name}</bdi>: {lastMark.value ? "No WhatsApp" : "Has WhatsApp"}</p>
@@ -160,21 +159,21 @@ export default function AdminSellersPage() {
             </div>
             {filter !== "checkWa" && s.phone && (s.noWhatsapp ? (
               <a href={`tel:${s.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`Call ${s.name}`}
-                className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full border border-adm-line bg-adm-surface text-[12.5px] font-semibold text-adm-ink active:bg-adm-sunk">
-                Call
+                className="shrink-0 grid place-items-center w-10 h-10 rounded-full border border-adm-line bg-adm-surface text-adm-ink active:bg-adm-sunk">
+                <IconPhone />
               </a>
             ) : (
               <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`WhatsApp ${s.name}`}
-                className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-adm-line bg-adm-surface text-[12.5px] font-semibold text-adm-ink active:bg-adm-sunk">
-                <IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Chat
+                className="shrink-0 grid place-items-center w-10 h-10 rounded-full border border-adm-line bg-adm-surface active:bg-adm-sunk">
+                <IconWhatsApp className="w-5 h-5 text-[#25D366]" />
               </a>
             ))}
           </div>
           {filter === "checkWa" && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 px-3 lg:px-4 pb-3">
-              <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" className={`${btn("outline")} max-sm:col-span-2`}><IconWhatsApp className="w-4 h-4 text-[#25D366]" /> Open chat</a>
-              <button type="button" disabled={marking === s._id} onClick={() => mark(s, false)} className={btn("outline")}><IconCheck className="w-4 h-4 text-st-approved" /> Has WhatsApp</button>
-              <button type="button" disabled={marking === s._id} onClick={() => mark(s, true)} className={btn("outline")}><IconX className="w-4 h-4 text-st-delete" /> No WhatsApp</button>
+            <div className="grid grid-cols-[auto_1fr_1fr] gap-2 px-3 lg:px-4 pb-3">
+              <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" className={btn("outline")} {...tip("Open chat")}><IconWhatsApp className="w-5 h-5 text-[#25D366]" /></a>
+              <button type="button" disabled={marking === s._id} onClick={() => mark(s, false)} className={`${btn("outline")} !px-2`}><IconCheck className="w-4 h-4 text-st-approved" /> Has WhatsApp</button>
+              <button type="button" disabled={marking === s._id} onClick={() => mark(s, true)} className={`${btn("outline")} !px-2`}><IconX className="w-4 h-4 text-st-delete" /> No WhatsApp</button>
             </div>
           )}
           </div>

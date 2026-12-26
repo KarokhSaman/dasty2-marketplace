@@ -10,7 +10,7 @@ import SellerStores from "@/components/admin/SellerStores";
 import ProductRow, { RowList } from "@/components/admin/ProductRow";
 import {
   Panel, Avatar, SectionTitle, Segmented, Switch, ConfirmBox, AmountInput, btn, fmtIQD, inputCls, labelCls,
-  useToast, useCopy, waLink, ltrPhone, fmtPhone, IconWhatsApp, IconCopy,
+  useToast, useCopy, waLink, ltrPhone, fmtPhone, IconWhatsApp, IconCopy, tip, IconPhone,
 } from "@/components/admin/ui";
 
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Baghdad" });
@@ -100,11 +100,11 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
       {s.phone && (
         <div className="grid grid-cols-2 gap-2">
           {s.noWhatsapp ? (
-            <a href={`tel:${s.phone}`} className={btn("dark", "lg")}>Call</a>
+            <a href={`tel:${s.phone}`} className={btn("dark", "lg")} {...tip("Call")}><IconPhone className="w-5 h-5" /></a>
           ) : (
-            <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" className={btn("wa", "lg")}><IconWhatsApp className="w-[18px] h-[18px]" /> WhatsApp</a>
+            <a href={waLink(s.phone)} target="_blank" rel="noopener noreferrer" className={btn("wa", "lg")} {...tip("WhatsApp")}><IconWhatsApp className="w-5 h-5" /></a>
           )}
-          <button type="button" onClick={() => copy(ltrPhone(s.phone), "Number copied")} className={btn("outline", "lg")}><IconCopy className="w-[18px] h-[18px]" /> {m.copyNumber()}</button>
+          <button type="button" onClick={() => copy(ltrPhone(s.phone), "Number copied")} className={btn("outline", "lg")} {...tip(m.copyNumber())}><IconCopy className="w-5 h-5" /></button>
         </div>
       )}
 
@@ -125,16 +125,15 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
                     <p className="text-[12.5px] font-semibold text-st-delete">Now used by {other.name || "another seller"}</p>
                   ) : (
                     <div className="grid grid-cols-3 gap-2">
-                      <a href={waLink(old.phone)} target="_blank" rel="noopener noreferrer" className={`${btn("outline", "sm")} !px-2`}><IconWhatsApp className="w-4 h-4 shrink-0 text-[#25D366]" /> WhatsApp</a>
-                      <a href={`tel:${old.phone}`} className={btn("outline", "sm")}>Call</a>
-                      <button type="button" onClick={() => copy(ltrPhone(old.phone), "Number copied")} className={btn("outline", "sm")}><IconCopy className="w-4 h-4" /> Copy</button>
+                      <a href={waLink(old.phone)} target="_blank" rel="noopener noreferrer" className={btn("outline", "sm")} {...tip("WhatsApp")}><IconWhatsApp className="w-4 h-4 text-[#25D366]" /></a>
+                      <a href={`tel:${old.phone}`} className={btn("outline", "sm")} {...tip("Call")}><IconPhone className="w-4 h-4" /></a>
+                      <button type="button" onClick={() => copy(ltrPhone(old.phone), "Number copied")} className={btn("outline", "sm")} {...tip(m.copyNumber())}><IconCopy className="w-4 h-4" /></button>
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-          <p className="text-[11.5px] text-adm-fade mt-1.5">Only if the current number doesn't answer. Check it's still them before talking about fees or buyers.</p>
         </section>
       )}
 
@@ -160,11 +159,7 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
             <input id="fee-pct" type="number" inputMode="decimal" min="1" max="100" dir="ltr" value={value || ""} onChange={(e) => setValue(Number(e.target.value))} className={inputCls} />
           </div>
         )}
-        <p className="text-[11.5px] text-adm-fade mt-1.5">
-          {mode === "own"
-            ? "Our own products: no service fee is added when posting. When one sells you enter our profit; it shows in fees owed until you mark it paid, then counts in total earned."
-            : `${mode === "default" ? "Uses the price table, and offers apply." : "Replaces the price table and offers for this seller."} Applies to products added or edited from now on.`}
-        </p>
+        {feeChanged && <p className="text-[11.5px] text-adm-fade mt-1.5">For products added or edited from now on</p>}
         {feeChanged && (
           <div className="flex gap-2 mt-2">
             <button type="button" disabled={busy} onClick={saveFee} className={`${btn("dark")} flex-1`}>Save fee deal</button>
@@ -205,10 +200,9 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
             <label htmlFor="seller-new-phone" className={labelCls}>New number (must have WhatsApp)</label>
             <input id="seller-new-phone" type="tel" inputMode="tel" dir="ltr" autoFocus placeholder="0770 123 4567"
               value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className={inputCls} />
-            <p className="text-[11.5px] text-adm-fade">
-              {phoneE164 ? <>Will be saved as <span dir="ltr" className="font-semibold tabular-nums text-adm-ink">{fmtPhone(phoneE164)}</span>. </> : null}
-              They log in with this number by WhatsApp. Their products, sales and stores stay the same.
-            </p>
+            {phoneE164 && (
+              <p className="text-[11.5px] text-adm-fade">Will be saved as <span dir="ltr" className="font-semibold tabular-nums text-adm-ink">{fmtPhone(phoneE164)}</span></p>
+            )}
             <div className="flex gap-2">
               <button type="button" disabled={busy || !phoneOk} onClick={savePhone} className={`${btn("dark")} flex-1`}>Save number</button>
               <button type="button" onClick={() => setNewPhone(null)} className={`${btn("outline")} flex-1`}>{m.adminCancel()}</button>
@@ -218,9 +212,6 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
         <div className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface p-3.5">
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold">No WhatsApp on this number</p>
-            <p className="text-[12px] text-adm-fade">
-              {whatsappState(s) === "yes" ? "This number has WhatsApp." : "Tags them on Sellers so you call instead. Change number fixes it for good."}
-            </p>
             {whatsappState(s) === "unknown" && s.phone && (
               <p className="text-[12px] mt-1 text-adm-soft">Not checked yet. <button type="button" disabled={busy} className="font-semibold text-adm-accent"
                 onClick={() => run(() => setNoWhatsapp({ id: s._id, value: false }), "Marked: has WhatsApp")}>Has WhatsApp</button></p>
@@ -232,7 +223,6 @@ export default function SellerPanel({ seller: s, products, sellers, stores, onCl
         <div className="flex items-center gap-3 rounded-2xl border border-adm-line bg-adm-surface p-3.5">
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold">{s.isActive ? m.adminActive() : m.adminInactive()}</p>
-            <p className="text-[12px] text-adm-fade">Inactive sellers' products are hidden from the site.</p>
           </div>
           <Switch checked={s.isActive} label="Active" disabled={busy} onChange={(v) => (v ? toggleActive(true) : setConfirm("deactivate"))} />
         </div>

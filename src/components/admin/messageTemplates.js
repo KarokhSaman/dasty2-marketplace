@@ -25,6 +25,7 @@ const SAMPLE = {
   reason: "پۆلەکە هەڵەیە",
   fix: "پۆلی دروستی کاڵاکە هەڵبژێرن.",
   button: "دووبارە ناردن",
+  link: "https://mndallan.com/seller/products/…/edit",
 };
 
 const V = {
@@ -39,6 +40,7 @@ const V = {
   reason: { name: "reason", hint: "Rejection reason" },
   fix: { name: "fix", hint: "How to fix it" },
   button: { name: "button", hint: "Button name" },
+  link: { name: "link", hint: "Link to edit the post" },
 };
 
 const fixLine = (key, title, ckb, ar) => ({
@@ -47,6 +49,7 @@ const fixLine = (key, title, ckb, ar) => ({
 
 export const TEMPLATE_GROUPS = [
   { key: "posts", title: "Approved and rejected posts" },
+  { key: "edits", title: "Changing a post" },
   { key: "sold", title: "Sold items and fees" },
   { key: "buyers", title: "Connecting a buyer" },
   { key: "thanks", title: "After a paid sale" },
@@ -237,6 +240,44 @@ export const TEMPLATES = [
 {fix}
 
 مع خالص التحيات،
+فريق موقع Mndallan`,
+  },
+  {
+    key: "editLink", group: "edits", title: "How to edit a post",
+    when: "In a product: when the seller asks to change something", vars: [V.title, V.code, V.link], required: ["link"],
+    ckb: `*سڵاو گیان* 👋
+بۆ گۆڕینی نرخ یان زانیاری *{title}* · {code}:
+
+1. ئەم لینکە بکەرەوە:
+{link}
+2. ئەگەر داوای کرد، بە ژمارەی واتساپەکەت بچۆ ژوورەوە
+3. گۆڕانکارییەکەت بکە و دوگمەی «دووبارە ناردن» دابگرە
+
+⏳ دوای پێداچوونەوەی ئێمە، کاڵاکەت لە ماڵپەڕ دەردەکەوێت.
+
+تیمی ماڵپەڕی منداڵان`,
+    ar: `*مرحباً عزيزي* 👋
+لتغيير سعر أو معلومات *{title}* · {code}:
+
+1. افتح هذا الرابط:
+{link}
+2. إذا طُلب منك، سجّل الدخول برقم واتساب الخاص بك
+3. عدّل ما تريد ثم اضغط زر «حفظ وإعادة الإرسال»
+
+⏳ بعد مراجعتنا سيظهر منتجك على الموقع.
+
+فريق موقع Mndallan`,
+  },
+  {
+    key: "priceUpdated", group: "edits", title: "Price updated",
+    when: "In a product: after you change the price for the seller", vars: [V.title, V.code, V.price], required: ["price"],
+    ckb: `*سڵاو گیان* 👋
+نرخی *{title}* · {code} گۆڕدرا بۆ *{price} دینار* ✅
+
+تیمی ماڵپەڕی منداڵان`,
+    ar: `*مرحباً عزيزي* 👋
+تم تغيير سعر *{title}* · {code} إلى *{price} دينار* ✅
+
 فريق موقع Mndallan`,
   },
   {

@@ -26,6 +26,8 @@ const BTN = {
 export function btn(variant = "outline", size = "md") {
   return `${BTN.base} ${BTN[size]} ${BTN[variant]}`;
 }
+// Name of a button that is only an icon: read aloud, and shown on hover.
+export const tip = (name) => ({ "aria-label": name, title: name });
 
 // ── Status ────────────────────────────────────────────────
 export const STATUS = {
@@ -208,6 +210,7 @@ export const IconStar = ({ filled, ...p }) => (
 );
 export const IconTrash = (p) => <I {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></I>;
 export const IconCopy = (p) => <I {...p}><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></I>;
+export const IconPhone = (p) => <I {...p}><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></I>;
 export const IconPlus = (p) => <I {...p} sw={2.4}><path d="M12 5v14M5 12h14" /></I>;
 export const IconChevron = (p) => <I {...p}><path d="m9 6 6 6-6 6" /></I>;
 export const IconExternal = (p) => <I {...p}><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></I>;

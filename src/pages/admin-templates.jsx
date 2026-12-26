@@ -106,7 +106,7 @@ export default function AdminTemplatesPage() {
   const [open, setOpen] = useState(null);
   return (
     <div>
-      <PageHeader title="Message templates" sub="Tap a message to read or change it. New messages use your wording right away." />
+      <PageHeader title="Message templates" />
       <Segmented options={LOCALES} value={locale} onChange={setLocale} className="mb-5 max-w-xs" />
       <div className="space-y-6">
         {TEMPLATE_GROUPS.map((group) => (
@@ -121,7 +121,6 @@ export default function AdminTemplatesPage() {
                         <p className="text-[14.5px] font-bold truncate">{t.title}</p>
                         {isEdited(t.key, locale) && <span className="shrink-0 rounded-full bg-adm-accent-soft text-adm-accent px-2 py-0.5 text-[10.5px] font-bold">Changed</span>}
                       </div>
-                      <p className="text-[12px] text-adm-soft truncate">{t.when}</p>
                       <p dir="rtl" className="text-[12.5px] text-adm-fade mt-1.5 line-clamp-2 whitespace-pre-line">
                         {templateText(t.key, locale).replace(/\*/g, "")}
                       </p>
