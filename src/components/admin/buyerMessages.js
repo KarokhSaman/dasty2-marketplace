@@ -74,10 +74,10 @@ export function priceUpdatedMessage(p) {
   return renderTemplate("priceUpdated", { title: p.title, code: code(p), price: amount(p.price) });
 }
 
-// After a paid sale: the same short thank-you to the seller and to the buyer.
-export function thankYouMessage() {
-  return renderTemplate("thankYou", {});
-}
+// Thank-you messages: the buyer's as soon as the item is sold, the seller's once
+// the fee is paid.
+export const thankBuyerMessage = (p) => renderTemplate("thankBuyer", { title: p.title });
+export const thankSellerMessage = () => renderTemplate("thankSeller", {});
 
 // To a seller who signed up but hasn't posted yet: how to post the first item.
 export function firstPostMessage() {

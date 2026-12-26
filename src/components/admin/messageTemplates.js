@@ -52,7 +52,7 @@ export const TEMPLATE_GROUPS = [
   { key: "edits", title: "Changing a post" },
   { key: "sold", title: "Sold items and fees" },
   { key: "buyers", title: "Connecting a buyer" },
-  { key: "thanks", title: "After a paid sale" },
+  { key: "thanks", title: "Thank-you messages" },
   { key: "sellers", title: "New sellers" },
   { key: "fixes", title: "How to fix it: one line per rejection reason" },
 ];
@@ -395,20 +395,60 @@ export const TEMPLATES = [
 فريق موقع Mndallan`,
   },
   {
-    key: "thankYou", group: "thanks", title: "Thank you",
-    when: "After a sale is paid: to the seller and to the buyer (one message for both)", vars: [], required: [],
-    ckb: `*سوپاس بۆ هەڵبژاردنی «منداڵان»* 🤍
+    key: "thankBuyer", group: "thanks", title: "To the buyer",
+    when: "Once an item is sold", vars: [V.title], required: [],
+    ckb: `*پیرۆزە!* 🤍
+سوپاس بۆ کڕینی *{title}* لە ڕێگەی *«منداڵان»*.
+
 ئەگەر هەر تێبینی یان پێشنیارێکت هەیە، خۆشحاڵ دەبین پێمانی بڵێیت.
 
-📲 فۆڵۆی پەیجەکانمان بکە و ئێمە بە هاوڕێکانت بناسێنە:
+کاڵای منداڵت هەیە پێویستت پێی نەماوە؟ بەخۆڕایی دایبنێ و بیفرۆشە:
+mndallan.com
+
+فۆڵۆی پەیجەکانمان بکە:
 📸 mndallan.com/instagram
 👍 mndallan.com/facebook
 
 تیمی ماڵپەڕی منداڵان`,
-    ar: `*شكراً لاختياركم Mndallan* 🤍
-إذا كان لديك أي ملاحظة أو اقتراح، يسعدنا أن تخبرنا.
+    ar: `*مبروك!* 🤍
+شكراً لشرائك *{title}* عن طريق *Mndallan*.
 
-📲 تابع صفحاتنا وعرّف أصدقاءك علينا:
+إذا كانت لديك أي ملاحظة أو اقتراح، يسعدنا أن تخبرنا.
+
+هل لديك مستلزمات أطفال لم تعد تحتاجها؟ انشرها مجاناً وبِعها:
+mndallan.com
+
+تابع صفحاتنا:
+📸 mndallan.com/instagram
+👍 mndallan.com/facebook
+
+فريق موقع Mndallan`,
+  },
+  {
+    key: "thankSeller", group: "thanks", title: "To the seller",
+    when: "Once the fee is paid", vars: [], required: [],
+    ckb: `*سوپاس، کرێی خزمەتگوزاریمان پێگەیشت* ✅
+سوپاس بۆ متمانەت بە *«منداڵان»* 🤍
+
+ئەگەر هەر تێبینی یان پێشنیارێکت هەیە، خۆشحاڵ دەبین پێمانی بڵێیت.
+
+کاڵای ترت هەیە؟ هەر کاتێک بتەوێت دایبنێ:
+mndallan.com
+
+فۆڵۆی پەیجەکانمان بکە:
+📸 mndallan.com/instagram
+👍 mndallan.com/facebook
+
+تیمی ماڵپەڕی منداڵان`,
+    ar: `*شكراً، وصلتنا عمولة الخدمة* ✅
+شكراً لثقتك بـ *Mndallan* 🤍
+
+إذا كانت لديك أي ملاحظة أو اقتراح، يسعدنا أن تخبرنا.
+
+هل لديك منتجات أخرى؟ انشرها في أي وقت:
+mndallan.com
+
+تابع صفحاتنا:
 📸 mndallan.com/instagram
 👍 mndallan.com/facebook
 

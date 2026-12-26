@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { getLocale } from "@/paraglide/runtime";
 import { feeReminderMessage } from "@/components/admin/feeReminderMessage";
-import { thankYouMessage } from "@/components/admin/buyerMessages";
+import { thankBuyerMessage, thankSellerMessage } from "@/components/admin/buyerMessages";
 import { errorMessage } from "@/lib/errors";
 import ProductPanel from "@/components/admin/ProductPanel";
 import WaText from "@/components/admin/WaText";
@@ -137,7 +137,7 @@ function SellerFees({ group, onOpen, onPaid }) {
 }
 
 // One thank-you link that turns into "Sent" once tapped.
-function ThankLink({ phone, label, sub, sent, onSent }) {
+function ThankLink({ phone, text, label, sub, sent, onSent }) {
   return (
     <div className="flex items-center gap-2">
       <span className="flex-1 min-w-0">
@@ -147,7 +147,7 @@ function ThankLink({ phone, label, sub, sent, onSent }) {
       {sent ? (
         <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-st-approved shrink-0 px-3" role="img" {...tip("Sent")}><IconCheck className="w-4 h-4" /></span>
       ) : (
-        <a href={waLink(phone, thankYouMessage())} target="_blank" rel="noopener noreferrer" onClick={onSent} className={`${btn("wa", "sm")} shrink-0`} {...tip("Send thank-you")}>
+        <a href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" onClick={onSent} className={`${btn("wa", "sm")} shrink-0`} {...tip("Send thank-you")}>
           <IconWhatsApp className="w-4 h-4" />
         </a>
       )}
@@ -163,7 +163,7 @@ function BuyerThanks({ item, sent, onSent }) {
   const last = (leads ?? []).find((l) => l.buyerPhone && !waUsername(l.buyerPhone));
   if (!last) return null;
   return (
-    <div className="border-t border-adm-line pt-2"><ThankLink phone={last.buyerPhone} sent={sent} onSent={onSent}
+    <div className="border-t border-adm-line pt-2"><ThankLink phone={last.buyerPhone} text={thankBuyerMessage(item)} sent={sent} onSent={onSent}
       label={<>Buyer <span dir="ltr" className="tabular-nums">{fmtPhone(last.buyerPhone)}</span></>}
       sub={<>Last buyer{item.seq ? <> · <span dir="ltr">#{item.seq}</span></> : null}</>} /></div>
   );
@@ -179,7 +179,11 @@ export default function AdminFeesPage() {
   // Each keeps the sales just marked paid, to suggest each one's buyer too.
   const [justPaid, setJustPaid] = useState([]);
   const [sent, setSent] = useState(() => new Set());
-  const markSent = (key) => setSent((s) => new Set(s).add(key));
+  const markThanked = useMutation(api.leads.markThanked);
+  const markSent = (key, ids, who) => {
+    setSent((s) => new Set(s).add(key));
+    markThanked({ ids, who }).catch(() => {});
+  };
   const addPaid = (g, items) => setJustPaid((list) => {
     const prev = list.find((x) => x.id === g.id);
     const paid = items.map((p) => ({ _id: p._id, seq: p.seq, title: p.title }));
@@ -217,13 +221,15 @@ export default function AdminFeesPage() {
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
                   {g.phone ? (
-                    <ThankLink phone={g.phone} sent={sent.has(g.id)} onSent={() => markSent(g.id)}
+                    <ThankLink phone={g.phone} text={thankSellerMessage()} sent={sent.has(g.id)} onSent={() => markSent(g.id, g.items.map((p) => p._id), "seller")}
                       label={g.name} sub="Seller" />
                   ) : <bdi className="block text-[13px] font-semibold truncate">{g.name}</bdi>}
                 </div>
                 <button type="button" onClick={() => dropPaid(g.id)} aria-label="Done" className={`${btn("ghost", "sm")} shrink-0`}><IconX className="w-4 h-4" /></button>
               </div>
-              {g.items.map((p) => <BuyerThanks key={p._id} item={p} sent={sent.has(p._id)} onSent={() => markSent(p._id)} />)}
+              {/* A buyer already thanked when it sold isn't suggested again */}
+              {g.items.filter((p) => sent.has(p._id) || !products.find((x) => x._id === p._id)?.buyerThankedAt)
+                .map((p) => <BuyerThanks key={p._id} item={p} sent={sent.has(p._id)} onSent={() => markSent(p._id, [p._id], "buyer")} />)}
             </div>
           ))}
         </Card>

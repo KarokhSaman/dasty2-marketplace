@@ -27,7 +27,7 @@ import { r2 } from "./r2";
 import { issueSeq } from "./seq";
 import { priceInfo, todayBaghdad, type StoreDiscount } from "./discount";
 
-type PublicProduct = Omit<Doc<"products">, "sellerId" | "sellerName" | "sellerPhone" | "profit" | "soldFromId" | "deleteRequestedAt" | "deleteRequestReason" | "deleteRequestFrom" | "offerId" | "offerDropped" | "editCount" | "soldReportedAt" | "feeReceiptUrl" | "feeReceiptAt" | "leadCount" | "lastLeadAt" | "followUpAt" | "availabilityCheckedAt" | "soldElsewhereAt" | "notes" | "approvedBy" | "storeId"> & { isStore: boolean };
+type PublicProduct = Omit<Doc<"products">, "sellerId" | "sellerName" | "sellerPhone" | "profit" | "soldFromId" | "deleteRequestedAt" | "deleteRequestReason" | "deleteRequestFrom" | "offerId" | "offerDropped" | "editCount" | "soldReportedAt" | "feeReceiptUrl" | "feeReceiptAt" | "leadCount" | "lastLeadAt" | "followUpAt" | "availabilityCheckedAt" | "soldElsewhereAt" | "buyerThankedAt" | "sellerThankedAt" | "notes" | "approvedBy" | "storeId"> & { isStore: boolean };
 
 const publicProductValidator = v.object({
   _id: v.id("products"),
@@ -81,6 +81,8 @@ const toPublic = ({
   followUpAt: _followUpAt,
   availabilityCheckedAt: _availabilityCheckedAt,
   soldElsewhereAt: _soldElsewhereAt,
+  buyerThankedAt: _buyerThankedAt,
+  sellerThankedAt: _sellerThankedAt,
   notes: _notes,
   approvedBy: _approvedBy,
   storeId,
@@ -909,6 +911,11 @@ export const updateStatus = mutation({
     // it. Which sales a receipt pays for is decided on the Fees page
     // (markFeesPaid), not here.
     const stillSold = fields.status === "sold" || fields.status === "paid";
+    // The next sale has its own buyer and its own fee to thank for.
+    if (!stillSold) {
+      patch.buyerThankedAt = undefined;
+      patch.sellerThankedAt = undefined;
+    }
     const dropsReceipt = !!product.feeReceiptUrl && !stillSold && fields.status !== product.status;
     if (dropsReceipt) {
       patch.feeReceiptUrl = undefined;
@@ -1072,7 +1079,8 @@ export const markUnitSold = mutation({
     if (stock <= 1) throw new Error("Last unit: use the normal sold/paid status instead");
 
     const { _id, _creationTime, stock: _stock, featured: _featured, featuredUntil: _fu,
-      featuredAt: _fa, featuredPosition: _fp, views: _views, ...snapshot } = product;
+      featuredAt: _fa, featuredPosition: _fp, views: _views,
+      buyerThankedAt: _bt, sellerThankedAt: _st, ...snapshot } = product;
     const terms = await saleTerms(ctx, product, salePrice);
     const own = await ownSaleTerms(ctx, product, ownProfit);
     await ctx.db.insert("products", {
@@ -1112,6 +1120,8 @@ export const returnUnit = mutation({
         status: "approved",
         dateSold: undefined,
         soldFromId: undefined,
+        buyerThankedAt: undefined,
+        sellerThankedAt: undefined,
         ...(await listingTerms(ctx, unit)),
       });
     }

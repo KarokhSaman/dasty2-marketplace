@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQueries, useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
@@ -7,15 +7,28 @@ import ProductRow, { RowList } from "@/components/admin/ProductRow";
 import ProductPanel from "@/components/admin/ProductPanel";
 import ReviewMode from "@/components/admin/ReviewMode";
 import ConnectBuyer from "@/components/admin/ConnectBuyer";
-import { soldFollowUpMessage, firstPostMessage } from "@/components/admin/buyerMessages";
-import { FollowRow, SellerBlock, groupBySeller, ago, isUnchecked, UNCHECKED_DAYS } from "@/components/admin/followUps";
+import { soldFollowUpMessage, firstPostMessage, thankBuyerMessage } from "@/components/admin/buyerMessages";
+import { FollowRow, SellerBlock, groupBySeller, ago, DAY, isUnchecked, UNCHECKED_DAYS } from "@/components/admin/followUps";
 import { useProductActions } from "@/components/admin/useProductActions";
-import { PageHeader, Skeleton, btn, fmtIQD, fmtPhone, useToast, waLink, IconCheck, IconChevron, IconWhatsApp, tip } from "@/components/admin/ui";
+import { PageHeader, Skeleton, btn, fmtIQD, fmtPhone, useToast, waLink, IconCheck, IconChevron, IconWhatsApp, IconX, tip } from "@/components/admin/ui";
 
 // Sellers who signed up but never posted, shown a few at a time, once they
 // have had this many days to post on their own.
 const NUDGE_PAGE = 10;
 const NUDGE_AFTER_DAYS = 7;
+
+// Buyers of recent sales nobody has thanked yet. Older sales are left out: a
+// thank-you weeks later is odd. useQueries hands back an error instead of
+// throwing it, so the page works even when this list can't be read.
+const THANK_DAYS = 14;
+const THANK_BUYERS_SHOWN = 3;
+function useBuyersToThank() {
+  const [queries] = useState(() => ({
+    rows: { query: api.leads.buyersToThank, args: { since: new Date(Date.now() - THANK_DAYS * DAY).toISOString() } },
+  }));
+  const { rows } = useQueries(queries);
+  return Array.isArray(rows) ? rows : [];
+}
 
 // `hint` explains the group; it stays folded behind a small ⓘ until tapped.
 function Group({ id, title, count, action, hint, children }) {
@@ -48,6 +61,8 @@ export default function AdminTodoPage() {
   const [connecting, setConnecting] = useState(false);
   const closeFollowUp = useMutation(api.leads.closeFollowUp);
   const markNudged = useMutation(api.users.markFirstPostNudged);
+  const thanks = useBuyersToThank();
+  const markThanked = useMutation(api.leads.markThanked);
   const [nudgeShown, setNudgeShown] = useState(NUDGE_PAGE);
   const actions = useProductActions();
   const toast = useToast();
@@ -83,7 +98,7 @@ export default function AdminTodoPage() {
 
   if (!products) return <Skeleton rows={6} />;
   const open = products.find((p) => p._id === openId) ?? null;
-  const nothing = !data.pending.length && !data.deletes.length && !data.sold.length && !data.followUps.length && !noPost.length;
+  const nothing = !data.pending.length && !data.deletes.length && !data.sold.length && !data.followUps.length && !thanks.length && !noPost.length;
   const run = async (fn, done) => { try { await fn(); toast(done); } catch { toast("Could not save", "error"); } };
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
@@ -159,6 +174,37 @@ export default function AdminTodoPage() {
               ))}
             </SellerBlock>
           ))}
+        </Group>
+      )}
+
+      {thanks.length > 0 && (
+        <Group title="Thank the buyer" count={thanks.length}>
+          <div className="rounded-2xl border border-adm-line bg-adm-surface divide-y divide-adm-line">
+            {thanks.map((t) => {
+              const done = () => run(() => markThanked({ ids: [t.productId], who: "buyer" }), "Done");
+              return (
+                <div key={t.productId} className="px-3 py-2.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setOpenId(t.productId)} className="flex-1 min-w-0 text-start">
+                      <span className="block text-[13.5px] font-semibold truncate"><bdi>{t.title}</bdi></span>
+                      <span className="block text-[11.5px] text-adm-soft"><span dir="ltr">#{t.seq}</span> · sold {ago(t.dateSold) ? `${ago(t.dateSold)}d ago` : "today"}</span>
+                    </button>
+                    <button type="button" onClick={done} className={`${btn("ghost", "sm")} shrink-0`} {...tip("Remove from list")}><IconX className="w-4 h-4" /></button>
+                  </div>
+                  {t.buyers.slice(0, THANK_BUYERS_SHOWN).map((b) => (
+                    <div key={b.phone} className="flex items-center gap-2">
+                      <span className="flex-1 text-[13px]"><span dir="ltr" className="tabular-nums">{fmtPhone(b.phone)}</span></span>
+                      <a href={waLink(b.phone, thankBuyerMessage(t))} target="_blank" rel="noopener noreferrer" onClick={done}
+                        className={`${btn("wa", "sm")} shrink-0`} {...tip("Send thank-you")}><IconWhatsApp className="w-4 h-4" /></a>
+                    </div>
+                  ))}
+                  {t.buyers.length > THANK_BUYERS_SHOWN && (
+                    <button type="button" onClick={() => setOpenId(t.productId)} className="text-[12px] font-semibold text-adm-accent">{t.buyers.length - THANK_BUYERS_SHOWN} more</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </Group>
       )}
 

@@ -41,6 +41,10 @@ export default defineSchema({
     availabilityCheckedAt: v.optional(v.string()),
     // When an admin marked it sold elsewhere (outside Mndallan).
     soldElsewhereAt: v.optional(v.string()),
+    // Thank-you messages (admin only): the buyer's once it is sold, the
+    // seller's once the fee is paid. Cleared when the sale is undone.
+    buyerThankedAt: v.optional(v.string()),
+    sellerThankedAt: v.optional(v.string()),
     status: productStatusValidator,
     city: v.string(),
     sellerId: v.string(),
@@ -94,6 +98,8 @@ export default defineSchema({
     .index("by_status",          ["status"])
     .index("by_status_category", ["status", "category"])
     .index("by_status_city",     ["status", "city"])
+    // Recent sales, for the buyers still to thank.
+    .index("by_status_and_dateSold", ["status", "dateSold"])
     .index("by_status_brand",          ["status", "brand"])
     .index("by_status_category_brand", ["status", "category", "brand"])
     // Home feed, newest approved first, for each filter combination.
