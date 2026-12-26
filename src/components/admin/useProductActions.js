@@ -71,7 +71,7 @@ export function useProductActions() {
       await notify(p, m.adminPaidMsg({ title: p.title }));
       return;
     }
-    await updateStatus({ id: p._id, status: "paid", salePrice, ownProfit });
+    await updateStatus({ id: p._id, status: "paid", dateSold: p.status === "sold" ? undefined : new Date().toISOString(), salePrice, ownProfit });
     await notify(p, m.adminPaidMsg({ title: p.title }));
   }
 

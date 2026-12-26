@@ -41,6 +41,7 @@ export const reset = () => {
     endedSessions: [],
     pixelenceOtp: [],
     productStats: [],
+    buyerLeads: [],
     users: [
       { _id: "s1", role: "seller", isActive: true, name: "Sara", phone: "+9647501111111", city: "Erbil", address: "a" },
       { _id: "s2", role: "seller", isActive: true, name: "Two", phone: "+9647502222222" },
@@ -57,7 +58,7 @@ export const find = (id: any) =>
     .find((r: any) => r._id === id) as any;
 
 // Indexes that sort by something other than the creation time.
-const SORTED_BY: Record<string, string> = { by_createdAt: "createdAt", by_productId_and_createdAt: "createdAt" };
+const SORTED_BY: Record<string, string> = { by_createdAt: "createdAt", by_productId_and_createdAt: "createdAt", by_status_and_dateSold: "dateSold" };
 
 const query = (table: string) => {
   let rows = [...fake.db[table]].sort((a, b) => a._creationTime - b._creationTime);
@@ -71,6 +72,8 @@ const query = (table: string) => {
         eq: (k: string, v: any) => keep((x) => x[k] === v),
         gt: (k: string, v: any) => keep((x) => x[k] > v),
         lt: (k: string, v: any) => keep((x) => x[k] < v),
+        gte: (k: string, v: any) => keep((x) => x[k] >= v),
+        lte: (k: string, v: any) => keep((x) => x[k] <= v),
       };
       range?.(r);
       const by = SORTED_BY[name];

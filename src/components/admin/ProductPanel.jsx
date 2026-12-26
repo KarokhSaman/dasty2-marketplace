@@ -25,7 +25,7 @@ import { rejectionMessage, REASON_SEPARATOR } from "@/components/admin/rejection
 import { VisitorStats, useProductStats } from "@/components/admin/productStats";
 import SellerPanel from "@/components/admin/SellerPanel";
 import ConnectBuyer, { BuyerLeads } from "@/components/admin/ConnectBuyer";
-import { editLinkMessage, priceUpdatedMessage, thankYouMessage } from "@/components/admin/buyerMessages";
+import { editLinkMessage, priceUpdatedMessage, thankBuyerMessage, thankSellerMessage } from "@/components/admin/buyerMessages";
 import {
   Panel, StatusChip, StoreTag, NoWhatsappTag, Code, SectionTitle, Segmented, Switch, ConfirmBox, AmountInput, Avatar, Thumb,
   btn, fmtIQD, inputCls, labelCls, useToast, useCopy, waLink, waUsername, ltrPhone, fmtPhone,
@@ -447,34 +447,36 @@ function SellerMessages({ product: p, noWa, unsaved }) {
   );
 }
 
-// A paid sale: the same short thank-you to the seller and to the buyer. The
-// app doesn't know which connected buyer bought it, so each buyer with a
-// number gets their own button; copying the message covers the rest.
-function ThankYouRow({ product: p, noWa }) {
+// Thank-you messages: the buyer's as soon as it is sold, the seller's too once
+// it is paid. The app doesn't know which connected buyer bought it, so each one
+// with a number is listed, newest first; copying the message covers the rest.
+function ThankYouBox({ product: p, noWa }) {
   const leads = useQuery(api.leads.listForProduct, { id: p._id });
+  const markThanked = useMutation(api.leads.markThanked);
   const copy = useCopy();
-  const text = thankYouMessage();
   const seen = new Set();
   const buyers = (leads ?? []).filter((l) => l.buyerPhone && !waUsername(l.buyerPhone) && !seen.has(l.buyerPhone) && seen.add(l.buyerPhone));
-  const send = (key, phone, who) => (
-    <div key={key} className="flex items-center gap-2">
-      <span className="flex-1 min-w-0 text-[13px]">{who} <span dir="ltr" className="tabular-nums text-adm-soft">{fmtPhone(phone)}</span></span>
-      <a href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" className={`${btn("wa", "sm")} shrink-0`} {...tip(`Send thank-you: ${who}`)}>
-        <IconWhatsApp className="w-4 h-4" />
-      </a>
+  const section = (who, title, text, done, people) => (
+    <div className="p-3 space-y-2">
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-[13px] font-semibold flex items-center gap-1.5">
+          {title}{done && <span className="text-st-approved" role="img" {...tip("Sent")}><IconCheck className="w-4 h-4" /></span>}
+        </p>
+        <button type="button" onClick={() => copy(text, "Message copied")} className={btn("outline", "sm")} {...tip(`Copy: ${title}`)}><IconCopy className="w-4 h-4" /></button>
+      </div>
+      {people.map((phone) => (
+        <div key={phone} className="flex items-center gap-2">
+          <span className="flex-1 text-[13px] text-adm-soft"><span dir="ltr" className="tabular-nums">{fmtPhone(phone)}</span></span>
+          <a href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" onClick={() => markThanked({ ids: [p._id], who }).catch(() => {})}
+            className={btn(done ? "outline" : "wa", "sm")} {...tip(`Send on WhatsApp: ${title}`)}><IconWhatsApp className="w-4 h-4" /></a>
+        </div>
+      ))}
     </div>
   );
   return (
-    <div className="mt-3 rounded-xl border border-adm-line bg-adm-surface p-3 space-y-2">
-      <div className="flex items-center gap-2">
-        <p className="flex-1 text-[12.5px] font-semibold">Thank-you message</p>
-        <button type="button" onClick={() => copy(text, "Message copied")} className={btn("outline", "sm")} {...tip("Copy message")}>
-          <IconCopy className="w-4 h-4" />
-        </button>
-      </div>
-      {p.sellerPhone && !noWa && send("seller", p.sellerPhone, "Seller")}
-      {buyers.map((l) => send(l._id, l.buyerPhone, "Buyer"))}
-      {leads && !buyers.length && <p className="text-[11.5px] text-adm-fade">No buyer number saved for this sale</p>}
+    <div className="mt-3 rounded-xl border border-adm-line bg-adm-surface divide-y divide-adm-line">
+      {section("buyer", "Thank the buyer", thankBuyerMessage(p), p.buyerThankedAt, buyers.map((l) => l.buyerPhone))}
+      {p.status === "paid" && section("seller", "Thank the seller", thankSellerMessage(), p.sellerThankedAt, p.sellerPhone && !noWa ? [p.sellerPhone] : [])}
     </div>
   );
 }
@@ -872,7 +874,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
         {(p.status === "sold" || p.status === "paid") && !nextStatus && (
           p.feeReceiptUrl ? <FeeReceiptRow product={p} toast={toast} /> : <LinkReceiptRow product={p} actions={actions} toast={toast} />
         )}
-        {p.status === "paid" && !nextStatus && <ThankYouRow product={p} noWa={noWa} />}
+        {(p.status === "sold" || p.status === "paid") && !nextStatus && <ThankYouBox product={p} noWa={noWa} />}
         {p.status === "rejected" && !nextStatus && p.notes && (
           <p className="mt-2 text-[12.5px] text-st-rejected bg-st-rejected-bg rounded-xl px-3 py-2">{p.notes}</p>
         )}
