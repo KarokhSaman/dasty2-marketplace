@@ -332,22 +332,37 @@ html[dir='rtl'] .font-display {
   &:active { transform: scale(0.97); }
 }
 
-/* ── Scroll edge fade (used by category bar) ─────────────── */
+/* ── Scroll edge fade (used by category bar) ───────────────
+   Each end fades out over a short strip. An end with an arrow on it is clear
+   under the arrow first, so the arrow never sits on top of a circle. */
+@property --fade-before-from { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-before-to { syntax: "<length>"; inherits: false; initial-value: 20px; }
+@property --fade-after-from { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-after-to { syntax: "<length>"; inherits: false; initial-value: 20px; }
 .scroll-fade-x {
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    black 1.25rem,
-    black calc(100% - 1.25rem),
-    transparent 100%
+  --fade-way: right;
+  /* Also set here for older browsers that don't know @property. */
+  --fade-before-from: 0px;
+  --fade-before-to: 20px;
+  --fade-after-from: 0px;
+  --fade-after-to: 20px;
+  --fade: linear-gradient(
+    to var(--fade-way),
+    transparent var(--fade-before-from),
+    black var(--fade-before-to),
+    black calc(100% - var(--fade-after-to)),
+    transparent calc(100% - var(--fade-after-from))
   );
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    black 1.25rem,
-    black calc(100% - 1.25rem),
-    transparent 100%
-  );
+  mask-image: var(--fade);
+  -webkit-mask-image: var(--fade);
+  transition: --fade-before-from 200ms, --fade-before-to 200ms, --fade-after-from 200ms, --fade-after-to 200ms;
+}
+[dir="rtl"] .scroll-fade-x { --fade-way: left; }
+.scroll-fade-x[data-before="true"] { --fade-before-from: 36px; --fade-before-to: 74px; }
+.scroll-fade-x[data-after="true"] { --fade-after-from: 36px; --fade-after-to: 74px; }
+@media (min-width: 64rem) {
+  /* A laptop shows every category; no arrow until the row is measured. */
+  .scroll-fade-x[data-measured="false"] { --fade-after-from: 0px; --fade-after-to: 20px; }
 }
 
 /* ──────────────────────────────────────────────────────────
