@@ -65,7 +65,7 @@ const PHONE = /(?:\+|00)?(?:964[\s-]*|0)7\d{2}[\s-]*\d{3}[\s-]*\d{4}/g;
 // The buyer's number in pasted text, as 07XXXXXXXXX. WhatsApp puts it in front
 // of the message when the buyer isn't a saved contact ("+964 750 …: Hi").
 export function findPhone(raw) {
-  // The "My WhatsApp: …" line the site adds to the buyer's message wins; it
+  // The "My WhatsApp: …" line some buyers' messages have wins; it
   // may be a foreign number.
   const own = westernDigits(raw).match(/(?:My WhatsApp|ژمارەی واتساپم|رقم واتسابي)\s*:\s*[\u200e\u200f]*(\+?[\d\s-]{8,20})/);
   if (own?.[1].trim().startsWith("+") && !own[1].includes("+964")) return own[1].replace(/[^\d+]/g, "");
@@ -121,6 +121,7 @@ export default function ConnectBuyer({ products, initial, onClose, onOpenProduct
   const [sent, setSent] = useState({ buyer: false, seller: false });
   const recorded = useRef(null);
   const codeRef = useRef(null);
+  const buyerRef = useRef(null);
   const sellers = useQuery(api.users.getAll);
 
   const wanted = normalizeCode(codeText);
@@ -162,7 +163,10 @@ export default function ConnectBuyer({ products, initial, onClose, onOpenProduct
   async function pasteClipboard() {
     try {
       const text = await navigator.clipboard.readText();
-      if (text?.trim()) takeMessage(text.trim()); else toast("Nothing copied yet", "error");
+      if (!text?.trim()) { toast("Nothing copied yet", "error"); return; }
+      takeMessage(text.trim());
+      // Most buyers' messages have no number in them: it is the next thing to add.
+      if (!findPhone(text) && !(buyer && !buyerFromPaste) && normalizeCode(text)) buyerRef.current?.focus();
     } catch {
       toast("Long-press the box and choose Paste", "error");
       codeRef.current?.focus();
@@ -201,7 +205,7 @@ export default function ConnectBuyer({ products, initial, onClose, onOpenProduct
         </div>
         <div>
           <label className={labelCls} htmlFor="cb-buyer">Buyer's WhatsApp number or @username (optional)</label>
-          <input id="cb-buyer" value={buyer} onChange={(e) => { setBuyer(e.target.value); setBuyerFromPaste(false); }} dir="ltr" autoCapitalize="none" autoCorrect="off"
+          <input id="cb-buyer" ref={buyerRef} value={buyer} onChange={(e) => { setBuyer(e.target.value); setBuyerFromPaste(false); }} dir="ltr" autoCapitalize="none" autoCorrect="off"
             placeholder="0750 123 4567 or @ahmed" className={`${inputCls} ${buyerOk ? "" : "!border-st-rejected"}`} />
           {(!buyerOk || buyerNumber || username) && (
             <p className={`text-[11.5px] mt-1 ${buyerOk ? "text-adm-fade" : "text-st-rejected font-semibold"}`}>
