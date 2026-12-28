@@ -3,7 +3,6 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { buildInfoStorySlides, hasLastSlide, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
-import { shareStoryFiles } from "@/lib/storyImage";
 import { fold, matchProducts } from "@/lib/momProductMatch";
 import { useCounted } from "@/components/admin/posted";
 import { Card, PageHeader, SearchBox, Segmented, Switch, btn, inputCls, labelCls, useCopy, useToast, IconCheck, IconCopy, IconRotate, IconTrash, tip } from "@/components/admin/ui";
@@ -97,7 +96,8 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
   const [find, setFind] = useState("");
   const [withPrice, setWithPrice] = useState(false);
   const [copiedIds, setCopiedIds] = useState([]);
-  const counted = useCounted();
+  // the products among the slides were in a story too
+  const counted = useCounted(slides, "story", (slides ?? []).flatMap((s) => (s.product ? [s.product._id] : [])));
 
   // Products that fit the story, matched on its words here on the phone (free).
   const storyText = draft ? [draft.topic, draft.title, draft.intro, draft.points].join("\n") : "";
@@ -178,7 +178,6 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
         return { file, url: URL.createObjectURL(file), product };
       });
       setCopiedIds([]);
-      counted.reset();
       if (!draft.savedId) {
         const id = await save({
           topic: draft.topic || draft.title, title: draft.title, intro: draft.intro, points: pts, colour: draft.colour,
@@ -198,11 +197,9 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
   }
 
   async function saveAll() {
-    const result = await shareStoryFiles(slides.map((s) => s.file));
+    const result = await counted.save(slides.map((s) => s.file));
     if (result === "downloaded") toast(`${slides.length} downloaded`);
     else if (result === "failed") toast("Could not save the slides", "error");
-    // the products among them were in a story too
-    if (result === "shared" || result === "downloaded") await counted.count("story", slides.flatMap((s) => (s.product ? [s.product._id] : [])));
   }
 
   // ── The made slides ──
@@ -226,7 +223,7 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
                 const copied = copiedIds.includes(s.product._id);
                 return (
                   <button type="button" className={`${btn(copied ? "approve" : "outline", "sm")} w-full mt-1.5`} {...tip(copied ? "Link copied" : "Copy link")}
-                    onClick={async () => { await copy(productLink(s.product), `Link for #${s.product.seq} copied`); setCopiedIds((c) => [...c, s.product._id]); }}>
+                    onClick={async () => { counted.count(); await copy(productLink(s.product), `Link for #${s.product.seq} copied`); setCopiedIds((c) => [...c, s.product._id]); }}>
                     {copied ? <IconCheck className="w-3.5 h-3.5" /> : <IconCopy className="w-3.5 h-3.5" />}
                   </button>
                 );
