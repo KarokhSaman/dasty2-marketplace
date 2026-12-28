@@ -203,7 +203,8 @@ function StoriesPage({ posts, marks, failed }) {
   // the ticked products that were already in a reel, while asking about them
   const [repeated, setRepeated] = useState([]);
   const [adding, setAdding] = useState(false);
-  const counted = useCounted();
+  const counted = useCounted(stories ?? reel, reel ? "reel" : stories?.[0].spotlight ? "spotlight" : "story",
+    reel?.ids ?? (stories ?? []).map((s) => s.product._id));
 
   const live = useMemo(
     () => (products ?? []).filter((p) => p.status === "approved").sort((a, b) => approvedTime(b) - approvedTime(a)),
@@ -276,7 +277,7 @@ function StoriesPage({ posts, marks, failed }) {
       setMaking(null);
     }
     if (made.length < chosen.length) toast(`${chosen.length - made.length} could not be made`, "error");
-    if (made.length) { rememberList(); setCopiedIds([]); counted.reset(); setStories(made); }
+    if (made.length) { rememberList(); setCopiedIds([]); setStories(made); }
   }
 
   // One reel (MP4, no sound) of the ticked products, with prices, plus a cover
@@ -302,7 +303,6 @@ function StoriesPage({ posts, marks, failed }) {
       const videoFile = new File([video], `mndallan-reel-${day}.mp4`, { type: "video/mp4" });
       const coverFile = new File([cover], `mndallan-reel-${day}-cover.png`, { type: "image/png" });
       rememberList();
-      counted.reset();
       setReel({ ids: chosen.map((p) => p._id), video: videoFile, cover: coverFile, videoUrl: URL.createObjectURL(videoFile), coverUrl: URL.createObjectURL(coverFile), count: chosen.length, caption: reelCaption(chosen, live.length) });
     } catch (err) {
       console.error(err);
@@ -312,28 +312,21 @@ function StoriesPage({ posts, marks, failed }) {
     }
   }
 
-  // Resolves to whether it was saved: not when the phone's sheet was just closed.
-  async function saveFile(file, what) {
-    const result = await shareStoryFiles([file]);
+  // `save` is the counting one (posted.jsx) for the reel, the plain one for its cover.
+  async function saveFile(save, file, what) {
+    const result = await save([file]);
     if (result === "downloaded") toast(`${what} downloaded`);
     else if (result === "failed") toast(`Could not save the ${what.toLowerCase()}`, "error");
-    return result === "shared" || result === "downloaded";
-  }
-
-  async function saveReel() {
-    if (await saveFile(reel.video, "Reel")) await counted.count("reel", reel.ids);
   }
 
   async function saveAll() {
-    const result = await shareStoryFiles(stories.map((s) => s.file));
+    const result = await counted.save(stories.map((s) => s.file));
     if (result === "downloaded") toast(`${stories.length} downloaded`);
     else if (result === "failed") toast("Could not save the stories", "error");
-    if (result === "shared" || result === "downloaded") {
-      await counted.count(stories[0].spotlight ? "spotlight" : "story", stories.map((s) => s.product._id));
-    }
   }
 
   async function copyLink(p) {
+    counted.count();
     await copy(productLink(p), `Link for #${p.seq} copied`);
     setCopiedIds((ids) => (ids.includes(p._id) ? ids : [...ids, p._id]));
   }
@@ -376,18 +369,18 @@ function StoriesPage({ posts, marks, failed }) {
         <div className="grid grid-cols-2 gap-2.5 mb-2.5">
           <div className="rounded-2xl border border-adm-line bg-adm-surface p-1.5">
             <video src={reel.videoUrl} controls muted playsInline loop autoPlay className="w-full aspect-[9/16] rounded-xl bg-adm-sunk" />
-            <button type="button" onClick={saveReel} className={`${btn("primary", "sm")} w-full mt-1.5`}>Save reel</button>
+            <button type="button" onClick={() => saveFile(counted.save, reel.video, "Reel")} className={`${btn("primary", "sm")} w-full mt-1.5`}>Save reel</button>
           </div>
           <div className="rounded-2xl border border-adm-line bg-adm-surface p-1.5">
             <img src={reel.coverUrl} alt="Reel cover" className="w-full aspect-[9/16] rounded-xl object-cover bg-adm-sunk" />
-            <button type="button" onClick={() => saveFile(reel.cover, "Cover")} className={`${btn("outline", "sm")} w-full mt-1.5`}>Save cover</button>
+            <button type="button" onClick={() => saveFile(shareStoryFiles, reel.cover, "Cover")} className={`${btn("outline", "sm")} w-full mt-1.5`}>Save cover</button>
           </div>
         </div>
         {counted.row}
         <div className="rounded-2xl border border-adm-line bg-adm-surface p-3 mb-24">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-[13px] font-semibold">Caption</span>
-            <button type="button" onClick={() => copy(reel.caption, "Caption copied")} className={btn("primary", "sm")} {...tip("Copy caption")}>
+            <button type="button" onClick={() => { counted.count(); copy(reel.caption, "Caption copied"); }} className={btn("primary", "sm")} {...tip("Copy caption")}>
               <IconCopy className="w-4 h-4" />
             </button>
           </div>

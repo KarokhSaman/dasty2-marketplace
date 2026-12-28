@@ -1,8 +1,9 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { todayBaghdad } from "@/convex/discount";
+import { shareStoryFiles } from "@/lib/storyImage";
 import {
   Card, Code, Empty, Panel, Segmented, Thumb, btn, inputCls, labelCls, tip, useToast, IconCheck, IconStar, IconTrash,
 } from "@/components/admin/ui";
@@ -85,42 +86,76 @@ export function PostMarks({ id }) {
   );
 }
 
-// ── Counting what was saved ───────────────────────────────
+// ── Counting what was posted ──────────────────────────────
 const errorText = (err, fallback) => (err instanceof ConvexError && typeof err.data === "string" ? err.data : fallback);
 
-// `count` after the stories or the reel are saved to the phone; `row` then says so,
-// with one tap to take it back.
-export function useCounted() {
+// Counts `made` (the stories or the reel that are ready) as posted, once, on the first of
+// these signs: the phone says they were saved, a link or the caption is copied (`count`),
+// or the admin leaves the page after opening the phone's sheet (`save`). What the phone
+// says is not enough: when the pictures go straight to Instagram, an iPhone can answer
+// "cancelled" or nothing at all. `row` shows whether they are counted, and changes it by hand.
+export function useCounted(made, kind, productIds) {
   const add = useMutation(api.instagramPosts.add);
   const remove = useMutation(api.instagramPosts.remove);
   const toast = useToast();
-  const [id, setId] = useState(null);
-  async function count(kind, productIds) {
-    if (!productIds.length) return;
+  // For which `made`, and its row in the list; without one, all were there already today.
+  const [counted, setCounted] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const tried = useRef(null); // the `made` that needs no more signs, also once taken back
+  const sheet = useRef(null); // the `made` the phone's sheet was opened for
+  const now = made && counted?.made === made ? counted : null;
+
+  async function put() {
+    tried.current = made;
+    setBusy(true);
     try {
-      const saved = await add({ kind, productIds });
-      if (saved) setId(saved);
+      setCounted({ made, id: await add({ kind, productIds }) });
     } catch (err) {
       console.error(err);
-      toast("Saved, but not added to Posted", "error");
+      tried.current = null; // the next sign tries again
+      toast("Could not add to Posted", "error");
+    } finally {
+      setBusy(false);
     }
   }
   async function undo() {
+    setBusy(true);
     try {
-      await remove({ id });
-      setId(null);
+      await remove({ id: now.id });
+      setCounted(null);
     } catch (err) {
       console.error(err);
       toast("Could not undo", "error");
+    } finally {
+      setBusy(false);
     }
   }
-  const row = id && (
-    <div role="status" className="flex items-center gap-2 h-9 ps-3 pe-1 mb-2.5 rounded-xl bg-st-approved-bg text-st-approved text-[12.5px] font-semibold">
-      <IconCheck className="w-3.5 h-3.5" /> Added to Posted
-      <button type="button" onClick={undo} className="ms-auto h-9 px-3 underline underline-offset-2">Undo</button>
+  const count = async () => { if (made && productIds.length && tried.current !== made) await put(); };
+
+  async function save(files) {
+    sheet.current = made;
+    const answer = await shareStoryFiles(files);
+    if (answer === "shared" || answer === "downloaded") await count();
+    else if (answer === "failed") sheet.current = null;
+    return answer;
+  }
+  useEffect(() => {
+    if (!made) return;
+    const onLeave = () => { if (document.hidden && sheet.current === made) count(); };
+    document.addEventListener("visibilitychange", onLeave);
+    return () => document.removeEventListener("visibilitychange", onLeave);
+  }, [made]);
+
+  const row = made && productIds.length > 0 && (
+    <div role="status" className={`flex items-center gap-2 h-9 ps-3 pe-1 mb-2.5 rounded-xl text-[12.5px] font-semibold ${now ? "bg-st-approved-bg text-st-approved" : "bg-adm-sunk text-adm-soft"}`}>
+      {now && <IconCheck className="w-3.5 h-3.5" />}
+      {!now ? "Not in Posted yet" : now.id ? "Added to Posted" : "Already in Posted"}
+      {(!now || now.id) && (
+        <button type="button" onClick={now ? undo : put} disabled={busy} className="ms-auto h-9 px-3 underline underline-offset-2 disabled:opacity-50">{now ? "Undo" : "Add"}</button>
+      )}
     </div>
   );
-  return { count, row, reset: () => setId(null) };
+  return { count, save, row };
 }
 
 // ── Before a second reel ──────────────────────────────────
