@@ -60,6 +60,10 @@ export const feeModeValidator = v.union(
   v.literal("own"),
 );
 
+// What a product was posted as on Instagram. A spotlight is a story without a price.
+export const postKindValidator = v.union(v.literal("story"), v.literal("spotlight"), v.literal("reel"));
+export type PostKind = typeof postKindValidator.type;
+
 // One of a seller's earlier numbers: when it stopped being used, and who
 // changed it.
 export const previousPhoneValidator = v.object({
