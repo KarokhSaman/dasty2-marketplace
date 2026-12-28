@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import CustomSelect from "@/components/ui/CustomSelect";
-import SearchableSelect from "@/components/ui/SearchableSelect";
+import { Picker } from "@/components/admin/choices";
+import { fmtPhone } from "@/components/admin/ui";
 import BottomSheet from "@/components/ui/BottomSheet";
 import { useIsDesktop } from "@/components/ui/useMediaQuery";
 import { todayBaghdad } from "@/convex/discount";
@@ -59,7 +59,8 @@ function StoreForm({ initial, submitLabel, onSubmit, onCancel, sellerOptions }) 
   return (
     <div className="space-y-2 bg-[var(--color-cream)] rounded-xl p-3">
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Store name" className={inputCls} />
-      <CustomSelect
+      <Picker
+        title="Service fee"
         value={feeMode}
         onChange={(mode) => { setFeeMode(mode); setError(""); }}
         options={FEE_MODES}
@@ -79,8 +80,8 @@ function StoreForm({ initial, submitLabel, onSubmit, onCancel, sellerOptions }) 
       )}
       <div>
         <p className="text-[11px] font-semibold text-[var(--color-ink-fade)] uppercase tracking-wide mb-1">Store owner account</p>
-        <SearchableSelect
-          inline
+        <Picker
+          title="Store owner account"
           value={linkedUserId}
           onChange={(id) => {
             setLinkedUserId(id);
@@ -88,19 +89,15 @@ function StoreForm({ initial, submitLabel, onSubmit, onCancel, sellerOptions }) 
             const owner = sellerOptions.find((o) => o.value === id);
             if (owner?.city && !city) setCity(owner.city);
           }}
-          placeholder="No linked account"
-          searchPlaceholder="Search by name or phone"
           options={[{ value: "", label: "No linked account" }, ...sellerOptions]}
         />
       </div>
       <div>
         <p className="text-[11px] font-semibold text-[var(--color-ink-fade)] uppercase tracking-wide mb-1">Store city</p>
-        <CustomSelect
-          inline
-          listClassName="max-h-56"
+        <Picker
+          title="Store city"
           value={city}
           onChange={setCity}
-          placeholder="Use the posting seller's city"
           options={[{ value: "", label: "Use the posting seller's city" }, ...IRAQ_CITIES.map((c) => ({ value: c, label: c }))]}
         />
         <p className="text-[11px] text-[var(--color-ink-fade)] mt-1">
@@ -306,8 +303,11 @@ function StoreMenu({ store, sellerOptions, onSave, onDelete }) {
 export default function SellerStores({ seller, stores, sellers }) {
   const sellerOptions = (sellers ?? [])
     .filter((u) => u._id !== seller._id)
-    .map((u) => ({ value: u._id, label: `${u.name || "Unnamed"} · ${u.phone ?? ""}`, city: u.city }));
-  const linkedName = (id) => sellerOptions.find((o) => o.value === id)?.label;
+    .map((u) => ({ value: u._id, label: u.name || "Unnamed", hint: fmtPhone(u.phone), city: u.city }));
+  const linkedName = (id) => {
+    const owner = sellerOptions.find((o) => o.value === id);
+    return owner && `${owner.label} · ${owner.hint}`;
+  };
   const createStore = useMutation(api.stores.create);
   const updateStore = useMutation(api.stores.update);
   const removeStore = useMutation(api.stores.remove);

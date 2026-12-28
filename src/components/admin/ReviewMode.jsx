@@ -12,9 +12,8 @@ import { lockScroll } from "@/lib/scrollLock";
 import { useProductActions } from "@/components/admin/useProductActions";
 import { useReviewedEdit } from "@/components/admin/useReviewedEdit";
 import { RejectBox } from "@/components/admin/ProductPanel";
-import CustomSelect from "@/components/ui/CustomSelect";
-import { CATEGORY_CONFIG } from "@/lib/categories";
-import { brandFitsCategory, getBrandChoices } from "@/lib/brands";
+import { BrandPicker, CategoryPicker } from "@/components/admin/choices";
+import { brandFitsCategory } from "@/lib/brands";
 import { StoreTag, NoWhatsappTag, Code, Segmented, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, IconX, IconCheck, IconRotate, IconStar, IconTrash, IconCrop, IconScissors, IconWhatsApp, tip, IconPhone } from "@/components/admin/ui";
 import { combinedApprovalMessage } from "@/components/admin/approvalMessage";
 import { rejectionMessage, reasonKey } from "@/components/admin/rejectionMessage";
@@ -425,15 +424,13 @@ export default function ReviewMode({ queue, onClose }) {
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <p className={labelCls}>{m.fieldCategory()}</p>
-                        <CustomSelect inline listClassName="max-h-56" value={draft.category}
-                          onChange={(c) => setDraft((d) => ({ ...d, category: c, brand: brandFitsCategory(d.brand, c) ? d.brand : "" }))}
-                          options={CATEGORY_CONFIG.filter((c) => c.value !== "all").map((c) => ({ value: c.value, label: c.value }))} />
+                        <CategoryPicker value={draft.category}
+                          onChange={(c) => setDraft((d) => ({ ...d, category: c, brand: brandFitsCategory(d.brand, c) ? d.brand : "" }))} />
                       </div>
                       <div>
                         <p className={labelCls}>{m.fieldBrand()}</p>
-                        <CustomSelect inline listClassName="max-h-56" value={draft.brand} placeholder="None"
-                          onChange={(b) => setDraft((d) => ({ ...d, brand: b }))}
-                          options={[{ value: "", label: "None" }, ...getBrandChoices(draft.category, draft.brand, brandCounts).map((b) => ({ value: b, label: b }))]} />
+                        <BrandPicker category={draft.category} counts={brandCounts} value={draft.brand}
+                          onChange={(b) => setDraft((d) => ({ ...d, brand: b }))} />
                       </div>
                     </div>
                     <div>

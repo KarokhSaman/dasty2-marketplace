@@ -4,9 +4,8 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
-import CustomSelect from "@/components/ui/CustomSelect";
-import { CATEGORY_CONFIG } from "@/lib/categories";
-import { brandFitsCategory, getBrandChoices } from "@/lib/brands";
+import { BrandPicker, CategoryPicker } from "@/components/admin/choices";
+import { brandFitsCategory } from "@/lib/brands";
 import { priceInfo } from "@/convex/discount";
 import { TEXT_LIMITS } from "@/convex/limits";
 import { rotatePhoto, cropPhoto } from "@/lib/rotateImage";
@@ -966,14 +965,11 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
         <div className="grid grid-cols-2 gap-3">
           <div>
             <p className={labelCls}>{m.fieldCategory()}</p>
-            <CustomSelect inline listClassName="max-h-56" value={category}
-              onChange={(next) => { setCategory(next); setBrand((b) => (brandFitsCategory(b, next) ? b : "")); }}
-              options={CATEGORY_CONFIG.filter((c) => c.value !== "all").map((c) => ({ value: c.value, label: c.value }))} />
+            <CategoryPicker value={category} onChange={(next) => { setCategory(next); setBrand((b) => (brandFitsCategory(b, next) ? b : "")); }} />
           </div>
           <div>
             <p className={labelCls}>{m.fieldBrand()}</p>
-            <CustomSelect inline listClassName="max-h-56" value={brand} onChange={setBrand} placeholder="None"
-              options={[{ value: "", label: "None" }, ...getBrandChoices(category, brand, brandCounts).map((b) => ({ value: b, label: b }))]} />
+            <BrandPicker category={category} counts={brandCounts} value={brand} onChange={setBrand} />
           </div>
         </div>
         <div>
