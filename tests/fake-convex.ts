@@ -42,6 +42,7 @@ export const reset = () => {
     pixelenceOtp: [],
     productStats: [],
     buyerLeads: [],
+    instagramPosts: [],
     users: [
       { _id: "s1", role: "seller", isActive: true, name: "Sara", phone: "+9647501111111", city: "Erbil", address: "a" },
       { _id: "s2", role: "seller", isActive: true, name: "Two", phone: "+9647502222222" },
@@ -58,7 +59,7 @@ export const find = (id: any) =>
     .find((r: any) => r._id === id) as any;
 
 // Indexes that sort by something other than the creation time.
-const SORTED_BY: Record<string, string> = { by_createdAt: "createdAt", by_productId_and_createdAt: "createdAt", by_status_and_dateSold: "dateSold" };
+const SORTED_BY: Record<string, string> = { by_createdAt: "createdAt", by_productId_and_createdAt: "createdAt", by_status_and_dateSold: "dateSold", by_kind_and_day: "day" };
 
 const query = (table: string) => {
   let rows = [...fake.db[table]].sort((a, b) => a._creationTime - b._creationTime);

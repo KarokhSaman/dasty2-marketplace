@@ -11,20 +11,11 @@ import { CATEGORY_CONFIG } from "@/lib/categories";
 import { formatAmount } from "@/components/ui";
 import MomStories from "@/components/admin/MomStories";
 import {
-  PageHeader, Card, Empty, Skeleton, Segmented, FilterChips, Switch, Code, Thumb, btn, fmtIQD, useToast, useCopy, IconCheck, IconCopy, IconStar, tip,
+  AddPost, AlreadyInReel, MarksContext, PostMarks, PostedList, mainPhoto, useCounted, usePosted, IconLock, IconReel, IconStory,
+} from "@/components/admin/posted";
+import {
+  PageHeader, Card, Empty, Skeleton, Segmented, FilterChips, Switch, Code, Thumb, btn, fmtIQD, useToast, useCopy, IconCheck, IconCopy, IconPlus, IconStar, tip,
 } from "@/components/admin/ui";
-
-// Icons for the three make buttons
-const IconStory = (p) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
-    <rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M10 6.5h4" />
-  </svg>
-);
-const IconReel = (p) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
-    <rect x="3" y="3" width="18" height="18" rx="4" /><path d="M3 8.5h18M8 3l2.5 5.5M14 3l2.5 5.5" /><path d="m10.5 12.5 4 2.5-4 2.5z" fill="currentColor" />
-  </svg>
-);
 
 // One of the three equal make buttons: icon and name, or its progress while making.
 function MakeButton({ icon: Icon, label, busy, progress, disabled, onClick }) {
@@ -54,15 +45,20 @@ const LISTS = [
   { value: "week", label: "This week" },
   { value: "all", label: "All live" },
 ];
-// Product stories, or the weekly "For Moms" info story.
+// Product stories, the weekly "For Moms" info story, or what was already posted.
 const MODES = [
   { value: "products", label: "Products" },
   { value: "moms", label: "For Moms" },
+  { value: "posted", label: "Posted" },
+];
+// Show only the products that weren't in one yet.
+const NOT_IN = [
+  { value: "reels", label: "Not in a reel" },
+  { value: "stories", label: "Not in a story" },
 ];
 
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const approvedTime = (p) => new Date(p.approvedAt ?? p.dateAdded ?? 0).getTime();
-const mainPhoto = (p) => p.photos?.[p.mainPhotoIndex ?? 0] ?? p.photos?.[0];
 
 // The product's page in Kurdish, for the Instagram link sticker.
 const productLink = (p) => `${window.location.origin}${localizeHref(`/products/${p._id}`, KU)}`;
@@ -157,6 +153,7 @@ function PickRow({ product: p, picked, disabled, onToggle }) {
           <Code>{p.seq}</Code> <span dir="ltr" className="tabular-nums">{fmtIQD(priceInfo(p).price)} IQD</span>
           {p.storyCrop?.url === mainPhoto(p) && <span className="text-adm-fade">· crop set</span>}
         </span>
+        <PostMarks id={p._id} />
       </span>
     </button>
   );
@@ -177,6 +174,15 @@ function StoryCard({ story, onCopy, copied }) {
 // the images on the phone, save them together, and copy each product's link
 // for its link sticker.
 export default function AdminStoriesPage() {
+  const { posts, marks, failed } = usePosted();
+  return (
+    <MarksContext.Provider value={marks}>
+      <StoriesPage posts={posts} marks={marks} failed={failed} />
+    </MarksContext.Provider>
+  );
+}
+
+function StoriesPage({ posts, marks, failed }) {
   const products = useQuery(api.products.getAll);
   const toast = useToast();
   const copy = useCopy();
@@ -192,6 +198,12 @@ export default function AdminStoriesPage() {
   const [reelMaking, setReelMaking] = useState(null);
   // Every story whose link was copied stays ticked, to keep track while posting.
   const [copiedIds, setCopiedIds] = useState([]);
+  // "reels", "stories": hide the products that were already in one
+  const [notIn, setNotIn] = useState([]);
+  // the ticked products that were already in a reel, while asking about them
+  const [repeated, setRepeated] = useState([]);
+  const [adding, setAdding] = useState(false);
+  const counted = useCounted();
 
   const live = useMemo(
     () => (products ?? []).filter((p) => p.status === "approved").sort((a, b) => approvedTime(b) - approvedTime(a)),
@@ -203,21 +215,23 @@ export default function AdminStoriesPage() {
     if (list === "week") return live.filter((p) => approvedTime(p) >= Date.now() - 7 * DAY);
     return live;
   }, [live, list]);
+  const unused = useMemo(() => inList.filter((p) => !notIn.some((kind) => marks?.get(p._id)?.[kind])), [inList, notIn, marks]);
   // Only the categories that have products in this list, with how many.
   const categories = useMemo(() => {
-    const count = (v) => inList.filter((p) => p.category === v).length;
+    const count = (v) => unused.filter((p) => p.category === v).length;
     const found = CATEGORY_CONFIG.filter((c) => c.value !== "all").map((c) => ({ value: c.value, label: c.value, count: count(c.value) })).filter((c) => c.count);
-    return [{ value: "", label: "All", count: inList.length }, ...found];
-  }, [inList]);
+    return [{ value: "", label: "All", count: unused.length }, ...found];
+  }, [unused]);
   // a category with nothing in the chosen list falls back to All
   const cat = categories.some((c) => c.value === category) ? category : "";
-  const shown = useMemo(() => (cat ? inList.filter((p) => p.category === cat) : inList), [inList, cat]);
+  const shown = useMemo(() => (cat ? unused.filter((p) => p.category === cat) : unused), [unused, cat]);
 
-  // Tick today's approvals for a start, once the products arrive.
+  // Tick today's approvals for a start, once the products arrive, but not the ones
+  // that were already posted.
   useEffect(() => {
-    if (picked || !products) return;
-    setPicked(live.filter((p) => approvedTime(p) >= startOfToday()).slice(0, MAX).map((p) => p._id));
-  }, [products, live, picked]);
+    if (picked || !products || !marks) return;
+    setPicked(live.filter((p) => approvedTime(p) >= startOfToday() && !marks.has(p._id)).slice(0, MAX).map((p) => p._id));
+  }, [products, live, marks, picked]);
 
   // Let the made images go when they are replaced or the page closes.
   useEffect(() => () => stories?.forEach((s) => URL.revokeObjectURL(s.url)), [stories]);
@@ -236,9 +250,10 @@ export default function AdminStoriesPage() {
   const ids = picked ?? [];
   const full = ids.length >= MAX;
   const toggle = (id) => setPicked(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
-  // Tick the shown products, as many as still fit under the limit.
-  const tickShown = () => setPicked([...ids, ...shown.map((p) => p._id).filter((id) => !ids.includes(id))].slice(0, MAX));
-  const allShownPicked = shown.length > 0 && shown.every((p) => ids.includes(p._id));
+  // The shown products to tick at once, as many as still fit under the limit. The ones
+  // already posted are left out, unless the filter above says which are wanted.
+  const toTick = shown.map((p) => p._id).filter((id) => !ids.includes(id) && (notIn.length > 0 || !marks?.has(id))).slice(0, MAX - ids.length);
+  const inReel = (p) => !!marks?.get(p._id)?.reels;
 
   // Stories (each in the next colour, so a run doesn't look the same) or
   // Spotlights (no price, a white bar for the link) of the ticked products.
@@ -261,14 +276,17 @@ export default function AdminStoriesPage() {
       setMaking(null);
     }
     if (made.length < chosen.length) toast(`${chosen.length - made.length} could not be made`, "error");
-    if (made.length) { rememberList(); setCopiedIds([]); setStories(made); }
+    if (made.length) { rememberList(); setCopiedIds([]); counted.reset(); setStories(made); }
   }
 
   // One reel (MP4, no sound) of the ticked products, with prices, plus a cover
   // image. Made in the browser; the drawing code is loaded only when needed.
-  async function makeReel() {
+  // A product that was already in a reel goes in again only if the admin says so.
+  async function makeReel(repeat = false) {
     const chosen = ids.map((id) => live.find((p) => p._id === id)).filter(Boolean).slice(0, REEL_MAX);
     if (!chosen.length) return;
+    if (!repeat && chosen.some(inReel)) { setRepeated(chosen.filter(inReel)); return; }
+    setRepeated([]);
     setReelMaking(0);
     try {
       const { canMakeReel, buildReelVideo, buildReelCover } = await import("@/lib/reelVideo");
@@ -284,7 +302,8 @@ export default function AdminStoriesPage() {
       const videoFile = new File([video], `mndallan-reel-${day}.mp4`, { type: "video/mp4" });
       const coverFile = new File([cover], `mndallan-reel-${day}-cover.png`, { type: "image/png" });
       rememberList();
-      setReel({ video: videoFile, cover: coverFile, videoUrl: URL.createObjectURL(videoFile), coverUrl: URL.createObjectURL(coverFile), count: chosen.length, caption: reelCaption(chosen, live.length) });
+      counted.reset();
+      setReel({ ids: chosen.map((p) => p._id), video: videoFile, cover: coverFile, videoUrl: URL.createObjectURL(videoFile), coverUrl: URL.createObjectURL(coverFile), count: chosen.length, caption: reelCaption(chosen, live.length) });
     } catch (err) {
       console.error(err);
       toast("Could not make the reel", "error");
@@ -293,16 +312,25 @@ export default function AdminStoriesPage() {
     }
   }
 
+  // Resolves to whether it was saved: not when the phone's sheet was just closed.
   async function saveFile(file, what) {
     const result = await shareStoryFiles([file]);
     if (result === "downloaded") toast(`${what} downloaded`);
     else if (result === "failed") toast(`Could not save the ${what.toLowerCase()}`, "error");
+    return result === "shared" || result === "downloaded";
+  }
+
+  async function saveReel() {
+    if (await saveFile(reel.video, "Reel")) await counted.count("reel", reel.ids);
   }
 
   async function saveAll() {
     const result = await shareStoryFiles(stories.map((s) => s.file));
     if (result === "downloaded") toast(`${stories.length} downloaded`);
     else if (result === "failed") toast("Could not save the stories", "error");
+    if (result === "shared" || result === "downloaded") {
+      await counted.count(stories[0].spotlight ? "spotlight" : "story", stories.map((s) => s.product._id));
+    }
   }
 
   async function copyLink(p) {
@@ -321,7 +349,20 @@ export default function AdminStoriesPage() {
     );
   }
 
-  if (!products) return <Skeleton rows={5} />;
+  if (!products || !marks) return <Skeleton rows={5} />;
+
+  if (mode === "posted") {
+    return (
+      <div className="max-w-[760px]">
+        <PageHeader title="Stories" actions={!failed && (
+          <button type="button" onClick={() => setAdding(true)} className={`${btn("outline")} -my-1.5`} {...tip("Add to Posted")}><IconPlus className="w-4 h-4" /></button>
+        )} />
+        <Segmented options={MODES} value={mode} onChange={setMode} className="mb-2" />
+        <PostedList posts={posts} failed={failed} products={products} />
+        <AddPost open={adding} onClose={() => setAdding(false)} products={products} />
+      </div>
+    );
+  }
 
   if (reel) {
     return (
@@ -335,13 +376,14 @@ export default function AdminStoriesPage() {
         <div className="grid grid-cols-2 gap-2.5 mb-2.5">
           <div className="rounded-2xl border border-adm-line bg-adm-surface p-1.5">
             <video src={reel.videoUrl} controls muted playsInline loop autoPlay className="w-full aspect-[9/16] rounded-xl bg-adm-sunk" />
-            <button type="button" onClick={() => saveFile(reel.video, "Reel")} className={`${btn("primary", "sm")} w-full mt-1.5`}>Save reel</button>
+            <button type="button" onClick={saveReel} className={`${btn("primary", "sm")} w-full mt-1.5`}>Save reel</button>
           </div>
           <div className="rounded-2xl border border-adm-line bg-adm-surface p-1.5">
             <img src={reel.coverUrl} alt="Reel cover" className="w-full aspect-[9/16] rounded-xl object-cover bg-adm-sunk" />
             <button type="button" onClick={() => saveFile(reel.cover, "Cover")} className={`${btn("outline", "sm")} w-full mt-1.5`}>Save cover</button>
           </div>
         </div>
+        {counted.row}
         <div className="rounded-2xl border border-adm-line bg-adm-surface p-3 mb-24">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-[13px] font-semibold">Caption</span>
@@ -372,9 +414,12 @@ export default function AdminStoriesPage() {
           ))}
         </div>
         <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 py-3">
-          <button type="button" onClick={saveAll} className={`${btn("primary", "lg")} w-full max-w-[760px]`}>
-            Save all {stories.length} to Photos
-          </button>
+          <div className="max-w-[760px]">
+            {counted.row}
+            <button type="button" onClick={saveAll} className={`${btn("primary", "lg")} w-full`}>
+              Save all {stories.length} to Photos
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -385,17 +430,27 @@ export default function AdminStoriesPage() {
       <PageHeader title="Stories" />
       <Segmented options={MODES} value={mode} onChange={setMode} className="mb-2" />
       <Segmented options={LISTS} value={list} onChange={setList} className="mb-2.5" size="sm" />
-      {categories.length > 2 && <div className="mb-2.5"><FilterChips options={categories} value={cat} onChange={setCategory} /></div>}
-      {shown.length > 1 && !allShownPicked && !full && (
-        <div className="flex justify-end mb-1.5">
-          <button type="button" onClick={tickShown} className={btn("ghost", "sm")}>
-            Tick {Math.min(shown.filter((p) => !ids.includes(p._id)).length, MAX - ids.length)} more{cat ? ` ${cat}` : ""}
-          </button>
+      {inList.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+          {NOT_IN.map(({ value, label }) => {
+            const on = notIn.includes(value);
+            return (
+              <button key={value} type="button" aria-pressed={on} onClick={() => setNotIn(on ? notIn.filter((k) => k !== value) : [...notIn, value])}
+                className={`inline-flex items-center h-8 px-3 rounded-full border text-[12.5px] font-semibold whitespace-nowrap transition-colors ${
+                  on ? "bg-adm-ink text-adm-surface border-adm-ink" : "bg-adm-surface text-adm-soft border-adm-line hover:border-adm-fade"}`}>
+                {label}
+              </button>
+            );
+          })}
+          {shown.length > 1 && toTick.length > 0 && (
+            <button type="button" onClick={() => setPicked([...ids, ...toTick])} className={`${btn("ghost", "sm")} ms-auto`}>Tick {toTick.length} more</button>
+          )}
         </div>
       )}
+      {categories.length > 2 && <div className="mb-2.5"><FilterChips options={categories} value={cat} onChange={setCategory} /></div>}
       {shown.length === 0 ? (
         <Card>
-          <Empty>{cat ? `No live ${cat} products here.` : list === "today" ? "Nothing approved today yet." : "No live products here."}</Empty>
+          <Empty>{inList.length > 0 && !cat ? "All of these were already posted." : cat ? `No live ${cat} products here.` : list === "today" ? "Nothing approved today yet." : "No live products here."}</Empty>
           {!cat && list === "today" && weekCount > 0 && (
             <div className="flex justify-center -mt-6 pb-6">
               <button type="button" onClick={() => setList("week")} className={btn("outline", "sm")}>Show this week · {weekCount}</button>
@@ -434,12 +489,14 @@ export default function AdminStoriesPage() {
             <MakeButton icon={IconStar} label="Spotlight" onClick={() => make("spotlight")}
               busy={making?.kind === "spotlight"} progress={making ? `${making.done + 1} of ${making.total}` : ""}
               disabled={!ids.length || !!making || reelMaking != null} />
-            <MakeButton icon={IconReel} label={ids.length > REEL_MAX ? `Reel ≤ ${REEL_MAX}` : "Reel"} onClick={makeReel}
+            <MakeButton icon={live.some((p) => ids.includes(p._id) && inReel(p)) ? IconLock : IconReel} label={ids.length > REEL_MAX ? `Reel ≤ ${REEL_MAX}` : "Reel"} onClick={() => makeReel()}
               busy={reelMaking != null} progress={reelMaking != null ? `${Math.round(reelMaking * 100)}%` : ""}
               disabled={!ids.length || ids.length > REEL_MAX || !!making || reelMaking != null} />
           </div>
         </div>
       </div>
+      <AlreadyInReel products={repeated} onClose={() => setRepeated([])} onUse={() => makeReel(true)}
+        onTakeOut={() => { setPicked(ids.filter((id) => !repeated.some((p) => p._id === id))); setRepeated([]); }} />
     </div>
   );
 }

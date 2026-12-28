@@ -5,6 +5,7 @@ import {
   conditionValidator,
   feeModeValidator,
   offerTypeValidator,
+  postKindValidator,
   previousPhoneValidator,
   productStatusValidator,
   userRoleValidator,
@@ -269,6 +270,16 @@ export default defineSchema({
     recap:     v.optional(v.array(v.string())),
     endLine:   v.optional(v.string()),
   }),
+
+  // Which products were already in an Instagram story or reel, for the admin only
+  // (convex/instagramPosts.ts). One row per reel, or per batch of stories.
+  instagramPosts: defineTable({
+    kind: postKindValidator,
+    day: v.string(), // "YYYY-MM-DD" in Iraq
+    productIds: v.array(v.id("products")),
+    // Missing on the reels from before the app kept track (firstReels.ts).
+    madeBy: v.optional(v.string()),
+  }).index("by_kind_and_day", ["kind", "day"]),
 
   notifications: defineTable({
     sellerId: v.string(),

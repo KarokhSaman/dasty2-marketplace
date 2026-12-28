@@ -5,6 +5,7 @@ import { api } from "@/convex/_generated/api";
 import { buildInfoStorySlides, hasLastSlide, INFO_STORY_COLOURS } from "@/lib/infoStoryImage";
 import { shareStoryFiles } from "@/lib/storyImage";
 import { fold, matchProducts } from "@/lib/momProductMatch";
+import { useCounted } from "@/components/admin/posted";
 import { Card, PageHeader, SearchBox, Segmented, Switch, btn, inputCls, labelCls, useCopy, useToast, IconCheck, IconCopy, IconRotate, IconTrash, tip } from "@/components/admin/ui";
 
 // Admin → Stories → For Moms: the weekly "هەینیی دایکان" info story. Claude
@@ -96,6 +97,7 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
   const [find, setFind] = useState("");
   const [withPrice, setWithPrice] = useState(false);
   const [copiedIds, setCopiedIds] = useState([]);
+  const counted = useCounted();
 
   // Products that fit the story, matched on its words here on the phone (free).
   const storyText = draft ? [draft.topic, draft.title, draft.intro, draft.points].join("\n") : "";
@@ -176,6 +178,7 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
         return { file, url: URL.createObjectURL(file), product };
       });
       setCopiedIds([]);
+      counted.reset();
       if (!draft.savedId) {
         const id = await save({
           topic: draft.topic || draft.title, title: draft.title, intro: draft.intro, points: pts, colour: draft.colour,
@@ -198,6 +201,8 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
     const result = await shareStoryFiles(slides.map((s) => s.file));
     if (result === "downloaded") toast(`${slides.length} downloaded`);
     else if (result === "failed") toast("Could not save the slides", "error");
+    // the products among them were in a story too
+    if (result === "shared" || result === "downloaded") await counted.count("story", slides.flatMap((s) => (s.product ? [s.product._id] : [])));
   }
 
   // ── The made slides ──
@@ -230,9 +235,12 @@ export default function MomStories({ products = [], Row, productLink, makeProduc
           ))}
         </div>
         <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] lg:bottom-0 lg:start-[232px] z-20 bg-adm-bg/95 backdrop-blur border-t border-adm-line px-4 lg:px-8 py-3">
-          <button type="button" onClick={saveAll} className={`${btn("primary", "lg")} w-full max-w-[760px]`}>
-            Save all {slides.length} to Photos
-          </button>
+          <div className="max-w-[760px]">
+            {counted.row}
+            <button type="button" onClick={saveAll} className={`${btn("primary", "lg")} w-full`}>
+              Save all {slides.length} to Photos
+            </button>
+          </div>
         </div>
       </div>
     );

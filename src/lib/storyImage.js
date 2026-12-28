@@ -905,7 +905,8 @@ export async function shareStoryImage(product) {
   }
   if (!blob) return "failed";
 
-  return shareStoryFiles([new File([blob], `${product.code || "product"}.png`, { type: "image/png" })]);
+  const result = await shareStoryFiles([new File([blob], `${product.code || "product"}.png`, { type: "image/png" })]);
+  return result === "cancelled" ? "shared" : result;
 }
 
 /**
@@ -915,7 +916,8 @@ export async function shareStoryImage(product) {
  * under a user gesture, so build the files beforehand.
  *
  * @param {File[]} files
- * @returns {Promise<"shared" | "downloaded" | "failed">}
+ * @returns {Promise<"shared" | "downloaded" | "cancelled" | "failed">} "cancelled":
+ *   the sheet was closed without choosing anything
  */
 export async function shareStoryFiles(files) {
   if (navigator.canShare?.({ files })) {
@@ -925,7 +927,7 @@ export async function shareStoryFiles(files) {
     } catch (err) {
       // A user-cancelled sheet is not a failure — do not fall back to a
       // surprise download in that case.
-      if (err?.name === "AbortError") return "shared";
+      if (err?.name === "AbortError") return "cancelled";
     }
   }
 
