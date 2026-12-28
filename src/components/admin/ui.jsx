@@ -213,6 +213,8 @@ export const IconCopy = (p) => <I {...p}><rect x="9" y="9" width="12" height="12
 export const IconPhone = (p) => <I {...p}><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></I>;
 export const IconPlus = (p) => <I {...p} sw={2.4}><path d="M12 5v14M5 12h14" /></I>;
 export const IconChevron = (p) => <I {...p}><path d="m9 6 6 6-6 6" /></I>;
+export const IconSliders = (p) => <I {...p}><path d="M4 7h8M18 7h2M4 17h2M12 17h8" /><circle cx="15" cy="7" r="3" /><circle cx="9" cy="17" r="3" /></I>;
+export const IconSort = (p) => <I {...p}><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5" /></I>;
 export const IconExternal = (p) => <I {...p}><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></I>;
 export const IconWhatsApp = ({ className = "w-[18px] h-[18px]" }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -310,7 +312,8 @@ export function useCopy() {
 // Open panels, the top one last: Escape closes only that one.
 const openPanels = [];
 
-export function Panel({ open, onClose, title, subtitle, leading, children, footer, wide = false, short = false, closeOnBackdrop = true }) {
+// `over`: opens on top of the other panels and sheets.
+export function Panel({ open, onClose, title, subtitle, leading, children, footer, wide = false, short = false, over = false, closeOnBackdrop = true }) {
   const [mounted, setMounted] = useState(false);
   const startY = useRef(null);
   const backdropDown = useRef(null);
@@ -353,7 +356,7 @@ export function Panel({ open, onClose, title, subtitle, leading, children, foote
   };
 
   return createPortal(
-    <div className="adm-scope fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Panel"}>
+    <div className={`adm-scope fixed inset-0 ${over ? "z-[92]" : "z-[80]"}`} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Panel"}>
       <div className="absolute inset-0 bg-black/40 backdrop-fade touch-none" onPointerDown={onBackdropDown} onPointerUp={onBackdropUp}
         onPointerCancel={() => { backdropDown.current = null; }} aria-hidden />
       <div

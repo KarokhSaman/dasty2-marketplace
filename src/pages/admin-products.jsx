@@ -3,11 +3,11 @@ import { useMutation, useQuery } from "convex/react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
-import CustomSelect from "@/components/ui/CustomSelect";
 import { CATEGORY_CONFIG } from "@/lib/categories";
 import ProductRow, { RowList } from "@/components/admin/ProductRow";
 import { useProductStats } from "@/components/admin/productStats";
 import ProductPanel from "@/components/admin/ProductPanel";
+import { ActiveFilters, FilterButton } from "@/components/admin/choices";
 import ReviewMode from "@/components/admin/ReviewMode";
 import { stillForSaleMessage } from "@/components/admin/buyerMessages";
 import { useProductActions } from "@/components/admin/useProductActions";
@@ -36,6 +36,24 @@ const SORTS = [
   { value: "noTaps", label: "Viewed, no taps" },
   { value: "fewViews", label: "Least viewed" },
 ];
+
+const SITE_ORDER = CATEGORY_CONFIG.map((c) => c.value);
+
+const countBy = (products, field) => {
+  const n = new Map();
+  for (const p of products) if (p[field]) n.set(p[field], (n.get(p[field]) ?? 0) + 1);
+  return n;
+};
+// The choices of one filter: every `field` in `all`, with how many of `left` have it.
+// `all` is the same for every sorting and filter, so the choices keep their places.
+function choices(all, left, field, chosen, order) {
+  const most = countBy(all, field), now = countBy(left, field);
+  if (chosen && !most.has(chosen)) most.set(chosen, 0);
+  return [
+    { value: "", label: "All", count: left.length, most: all.length },
+    ...[...most].sort(order).map(([value, n]) => ({ value, label: value, count: now.get(value) ?? 0, most: n })),
+  ];
+}
 
 export default function AdminProductsPage() {
   const search = useSearch({ strict: false }) ?? {};
@@ -70,15 +88,17 @@ export default function AdminProductsPage() {
     return c;
   }, [base]);
 
-  const cities = useMemo(() => [...new Set(base.map((p) => p.city).filter(Boolean))].sort(), [base]);
-
-  const list = useMemo(() => {
+  // What the tab and the search leave.
+  const found = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const items = base.filter((p) =>
+    return base.filter((p) =>
       (tab === "all" || (tab === "sponsored" ? p.featured : tab === "unchecked" ? isUnchecked(p) : p.status === tab)) &&
-      (!category || p.category === category) &&
-      (!city || p.city === city) &&
       (!needle || [p.title, p.seq, p.sellerName, p.sellerPhone, p.category, p.brand, p.city, p.storeName].some((v) => (v ?? "").toLowerCase().includes(needle))));
+  }, [base, tab, q]);
+
+  // In order; some orders also leave products out.
+  const sorted = useMemo(() => {
+    const items = [...found];
     // Not checked: the longest-unchecked first.
     if (tab === "unchecked") return items.sort((a, b) => lastChecked(a).localeCompare(lastChecked(b)));
     const key = (p) => ((tab === "sold" || tab === "paid") && p.dateSold ? p.dateSold : p.dateAdded) ?? "";
@@ -91,7 +111,19 @@ export default function AdminProductsPage() {
     if (sort === "noTaps") return items.filter((p) => n(p, "views") && !n(p, "taps")).sort((a, b) => n(b, "views") - n(a, "views"));
     // Least viewed: only what visitors can open.
     return items.filter((p) => p.status === "approved").sort((a, b) => n(a, "views") - n(b, "views"));
-  }, [base, tab, q, category, city, sort, visitors]);
+  }, [found, tab, sort, visitors]);
+
+  const inCategory = useMemo(() => sorted.filter((p) => !category || p.category === category), [sorted, category]);
+  const inCity = useMemo(() => sorted.filter((p) => !city || p.city === city), [sorted, city]);
+  const list = useMemo(() => inCategory.filter((p) => !city || p.city === city), [inCategory, city]);
+  const filters = [
+    // Not checked has its own order.
+    ...(tab === "unchecked" ? [] : [{ key: "sort", title: "Sort by", value: sort, none: "newest", options: SORTS, onChange: setSort }]),
+    { key: "category", title: "Category", value: category, none: "", onChange: setCategory,
+      options: choices(found, inCity, "category", category, ([a], [b]) => SITE_ORDER.indexOf(a) - SITE_ORDER.indexOf(b)) },
+    { key: "city", title: "City", value: city, none: "", onChange: setCity,
+      options: choices(found, inCategory, "city", city, ([a, n], [b, k]) => k - n || a.localeCompare(b)) },
+  ];
 
   const pending = useMemo(() => base.filter((p) => p.status === "pending").sort((a, b) => a.dateAdded.localeCompare(b.dateAdded)), [base]);
   const open = products?.find((p) => p._id === openId) ?? null;
@@ -117,20 +149,13 @@ export default function AdminProductsPage() {
       )}
 
       <div className="space-y-2.5 mb-3">
-        <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_200px_180px]">
-          <div className="grid grid-cols-[minmax(0,1fr)_132px] lg:grid-cols-[minmax(0,1fr)_160px] gap-2">
-            <SearchBox value={q} onChange={setQ} placeholder="Search code, title, seller, phone…" />
-            <CustomSelect value={sort} onChange={setSort} options={SORTS} />
-          </div>
-          <div className="grid grid-cols-2 gap-2 lg:contents">
-            <CustomSelect value={category} onChange={setCategory} placeholder="All categories" listClassName="max-h-64"
-              options={[{ value: "", label: "All categories" }, ...CATEGORY_CONFIG.filter((c) => c.value !== "all").map((c) => ({ value: c.value, label: c.value }))]} />
-            <CustomSelect value={city} onChange={setCity} placeholder="All cities" listClassName="max-h-64"
-              options={[{ value: "", label: "All cities" }, ...cities.map((c) => ({ value: c, label: c }))]} />
-          </div>
+        <div className="flex gap-2">
+          <div className="flex-1 min-w-0"><SearchBox value={q} onChange={setQ} placeholder="Search code, title, seller, phone…" /></div>
+          <FilterButton groups={filters} result={`Show ${list.length} ${list.length === 1 ? "product" : "products"}`} />
         </div>
         <FilterChips value={tab} onChange={setTab}
           options={TABS.map(([k, label]) => ({ value: k, label: label(), count: counts[k] ?? 0 }))} />
+        <ActiveFilters groups={filters} />
       </div>
 
       {list.length === 0 ? (

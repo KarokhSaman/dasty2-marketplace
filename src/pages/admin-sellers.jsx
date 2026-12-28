@@ -6,7 +6,7 @@ import * as m from "@/paraglide/messages";
 import SellerPanel, { feeDeal } from "@/components/admin/SellerPanel";
 import ProductPanel from "@/components/admin/ProductPanel";
 import { RowList } from "@/components/admin/ProductRow";
-import CustomSelect from "@/components/ui/CustomSelect";
+import { ActiveFilters, FilterButton } from "@/components/admin/choices";
 import { whatsappState } from "@/components/admin/whatsappCheck";
 import { errorMessage } from "@/lib/errors";
 import { ago } from "@/components/admin/followUps";
@@ -100,14 +100,15 @@ export default function AdminSellersPage() {
   const digits = phoneNeedle(q.trim());
   const open = rows.find((s) => s._id === openId) ?? null;
   const product = products.find((p) => p._id === productId) ?? null;
+  const sorting = [{ key: "sort", title: "Sort by", value: sort, none: "newest", options: SORTS, onChange: setSort }];
 
   return (
     <div>
       <PageHeader title={m.adminSellers()} sub={`${rows.length} sellers · ${rows.length - counts.off} active`} />
       <div className="space-y-2.5 mb-3">
-        <div className="grid grid-cols-[minmax(0,1fr)_132px] lg:grid-cols-[minmax(0,1fr)_180px] gap-2">
-          <SearchBox value={q} onChange={setQ} placeholder="Search name, phone or city" />
-          <CustomSelect value={sort} onChange={setSort} options={SORTS} />
+        <div className="flex gap-2">
+          <div className="flex-1 min-w-0"><SearchBox value={q} onChange={setQ} placeholder="Search name, phone or city" /></div>
+          <FilterButton groups={sorting} />
         </div>
         <FilterChips value={filter} onChange={setFilter} options={[
           { value: "all", label: m.adminAllStatus(), count: counts.all },
@@ -120,6 +121,7 @@ export default function AdminSellersPage() {
           { value: "checkWa", label: "Check WhatsApp", count: counts.checkWa },
           { value: "off", label: m.adminInactive(), count: counts.off },
         ]} />
+        <ActiveFilters groups={sorting} />
       </div>
 
       {filter === "checkWa" && (
