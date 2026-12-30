@@ -1,10 +1,12 @@
 // VerifySpeed REST client (server-side only — server-key must never reach a
-// client). Docs: https://api.verifyspeed.com/v1/. Used by convex/authActions.ts.
+// client). Docs: https://api.verifyspeed.com/v1/. Used by convex/authActions.ts
+// for WhatsApp login codes when Pixelence can't send them.
 //
 // OTP flow: create (VerifySpeed sends the code) → validate-otp (VerifySpeed
 // checks the code, returns a proof token + the verified phone number).
 
 const BASE = "https://api.verifyspeed.com/v1";
+const TIMEOUT_MS = 15_000;
 
 function serverKey(): string {
   const key = process.env.VERIFYSPEED_SERVER_KEY;
@@ -63,10 +65,12 @@ export async function vsCreate(
     method: "POST",
     headers: {
       "server-key": serverKey(),
-      "client-ipv4-address": clientIpv4,
+      // Not required. For a newer address (IPv6) we only have half of it, so none is sent.
+      ...(/^\d+\.\d+\.\d+\.\d+$/.test(clientIpv4) ? { "client-ipv4-address": clientIpv4 } : {}),
       "content-type": "application/json",
     },
     body: JSON.stringify(args),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`VerifySpeed create failed: ${await problem(res)}`);
   return (await res.json()) as VsCreateResult;
@@ -81,6 +85,7 @@ export async function vsValidateOtp(args: {
     method: "POST",
     headers: { "server-key": serverKey(), "content-type": "application/json" },
     body: JSON.stringify(args),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   // 401/403/404 etc. are hard failures (bad server-key / unknown key).
   if (!res.ok) throw new Error(`VerifySpeed validate-otp failed: ${await problem(res)}`);

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { getCurrentSeller, requireAdmin, requireCurrentSeller } from "./auth";
 
 async function requireNotificationOwner(
@@ -89,5 +89,32 @@ export const create = mutation({
       read: false,
       createdAt: new Date().toISOString(),
     });
+  },
+});
+
+// Login codes can't go out as usual (authActions.sendOtp). The admin should hear it
+// at once, because sellers only see "Something went wrong". One a day of each kind.
+export const codesTrouble = internalMutation({
+  args: { backupWorks: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { backupWorks }) => {
+    const message = backupWorks
+      ? "WhatsApp codes: Pixelence is not working. Codes go through VerifySpeed for now."
+      : "WhatsApp codes are not working. Nobody can log in or sign up right now.";
+    const latest = await ctx.db
+      .query("notifications")
+      .withIndex("by_sellerId", (q) => q.eq("sellerId", "ADMIN"))
+      .order("desc")
+      .take(NEWEST);
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    if (latest.some((n) => n.message === message && n._creationTime > dayAgo)) return null;
+    await ctx.db.insert("notifications", {
+      sellerId: "ADMIN",
+      productId: "",
+      message,
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
+    return null;
   },
 });

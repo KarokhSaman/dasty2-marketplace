@@ -141,6 +141,7 @@
   "changePhoneBack": "رجوع",
   "changePhoneCancel": "إلغاء",
   "changePhoneError": "الرجاء إدخال رقم هاتف صحيح",
+  "phoneCheckIraqi": "تحقّق من الرقم: يجب أن يكون 11 رقمًا، مثل 07501234567.",
 
   "adminDashboard": "لوحة التحكم",
   "adminProducts": "المنتجات",
