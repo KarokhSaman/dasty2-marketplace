@@ -5,14 +5,15 @@ import { internalMutation } from "./_generated/server";
 // echoes the phone number. So when we send a WhatsApp code we remember which
 // phone a requestId belongs to here, and verify looks it up. The client only
 // ever sees the requestId (as the opaque verificationKey); it cannot pick which
-// phone a verified code mints a session for.
+// phone a verified code mints a session for. Codes sent through the backup,
+// VerifySpeed, are kept here too, marked `verifySpeed`.
 
 // Remember requestId → phone after a successful send.
 export const recordRequest = internalMutation({
-  args: { requestId: v.string(), phone: v.string(), expiresAt: v.number() },
+  args: { requestId: v.string(), phone: v.string(), expiresAt: v.number(), verifySpeed: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { requestId, phone, expiresAt }) => {
-    await ctx.db.insert("pixelenceOtp", { requestId, phone, expiresAt });
+  handler: async (ctx, { requestId, phone, expiresAt, verifySpeed }) => {
+    await ctx.db.insert("pixelenceOtp", { requestId, phone, expiresAt, verifySpeed });
     // Tidy codes that ran out over a day ago (oldest rows first).
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     const oldest = await ctx.db.query("pixelenceOtp").take(20);
@@ -24,12 +25,11 @@ export const recordRequest = internalMutation({
 const MAX_TRIES = 5;
 
 // Find the phone for a requestId and count one try at its code. Counted before
-// the code is checked, so many guesses sent at once are counted too. A non-null
-// result also tells verifyOtp this code was sent through Pixelence rather than
-// VerifySpeed; `allowed` is false once the tries are used up.
+// the code is checked, so many guesses sent at once are counted too. `allowed`
+// is false once the tries are used up; `verifySpeed` says who checks the code.
 export const takeTry = internalMutation({
   args: { requestId: v.string() },
-  returns: v.union(v.object({ phone: v.string(), allowed: v.boolean() }), v.null()),
+  returns: v.union(v.object({ phone: v.string(), allowed: v.boolean(), verifySpeed: v.boolean() }), v.null()),
   handler: async (ctx, { requestId }) => {
     const row = await ctx.db
       .query("pixelenceOtp")
@@ -37,9 +37,9 @@ export const takeTry = internalMutation({
       .unique();
     if (!row) return null;
     const tries = row.tries ?? 0;
-    if (tries >= MAX_TRIES) return { phone: row.phone, allowed: false };
-    await ctx.db.patch(row._id, { tries: tries + 1 });
-    return { phone: row.phone, allowed: true };
+    const allowed = tries < MAX_TRIES;
+    if (allowed) await ctx.db.patch(row._id, { tries: tries + 1 });
+    return { phone: row.phone, allowed, verifySpeed: !!row.verifySpeed };
   },
 });
 

@@ -40,6 +40,7 @@ export const reset = () => {
     stores: [],
     endedSessions: [],
     pixelenceOtp: [],
+    otpSends: [],
     productStats: [],
     buyerLeads: [],
     instagramPosts: [],

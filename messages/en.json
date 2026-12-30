@@ -141,6 +141,7 @@
   "changePhoneBack": "Back",
   "changePhoneCancel": "Cancel",
   "changePhoneError": "Please enter a valid phone number",
+  "phoneCheckIraqi": "Check the number: it should have 11 digits, like 07501234567.",
 
   "adminDashboard": "Dashboard",
   "adminProducts": "Products",

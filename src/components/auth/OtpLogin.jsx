@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as m from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
-import { DEFAULT_DIAL_CODE, DIAL_CODES, isPlausiblePhone, toE164 } from "@/lib/phone";
+import { DEFAULT_DIAL_CODE, DIAL_CODES, isPlausiblePhone, toAsciiDigits, toE164 } from "@/lib/phone";
 import CustomSelect from "@/components/ui/CustomSelect";
 
 const CODE_LENGTH = 6;
@@ -22,10 +22,8 @@ export function OtpPhoneMessage({ phone }) {
   );
 }
 
-// Accept Kurdish/Arabic digits too, stored as 0-9.
-function toAsciiDigits(text) {
-  return text.replace(/[٠-٩۰-۹]/g, (d) => String((d.charCodeAt(0) - 0x0660) % 0x90 % 10));
-}
+// What to say about a number that can't be right.
+export const badPhoneMessage = (dialCode) => (dialCode === DEFAULT_DIAL_CODE ? m.phoneCheckIraqi() : m.changePhoneError());
 
 const WhatsAppIcon = (props) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden {...props}>
@@ -72,8 +70,19 @@ export default function OtpLogin({ onVerified, phoneHint = true }) {
   const [cooldown, setCooldown] = useState(0);
   const [codeFocused, setCodeFocused] = useState(false);
   const verifying = useRef(false);
+  const phoneBox = useRef(null);
 
   const e164 = toE164(dialCode, local);
+  function typePhone(text) {
+    setLocal(toAsciiDigits(text).replace(/\D/g, ""));
+    setError("");
+  }
+
+  // On slow internet the number can be typed before the page's scripts are ready:
+  // it stays in the box, but nobody was listening yet.
+  useEffect(() => {
+    if (phoneBox.current?.value) typePhone(phoneBox.current.value);
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -125,7 +134,7 @@ export default function OtpLogin({ onVerified, phoneHint = true }) {
   async function handleSendSubmit(e) {
     e.preventDefault();
     if (!isPlausiblePhone(dialCode, local)) {
-      setError(m.errorGeneral());
+      setError(badPhoneMessage(dialCode));
       return;
     }
     await sendOtp();
@@ -296,10 +305,11 @@ export default function OtpLogin({ onVerified, phoneHint = true }) {
             />
           </div>
           <input
+            ref={phoneBox}
             type="tel"
             inputMode="numeric"
             value={local}
-            onChange={(e) => setLocal(toAsciiDigits(e.target.value).replace(/\D/g, ""))}
+            onChange={(e) => typePhone(e.target.value)}
             placeholder={m.loginPhonePlaceholder()}
             required
             className={`${inputCls} flex-1`}
@@ -318,7 +328,7 @@ export default function OtpLogin({ onVerified, phoneHint = true }) {
       <ErrorBox message={error} />
       <button
         type="submit"
-        disabled={loading || !isPlausiblePhone(dialCode, local)}
+        disabled={loading || local.length < 6}
         className="w-full bg-rose-600 text-white font-semibold py-3 rounded-xl hover:bg-rose-700 transition-colors disabled:opacity-50"
       >
         {loading ? "..." : (

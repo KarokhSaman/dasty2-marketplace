@@ -3,10 +3,10 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { ConvexError, v } from "convex/values";
 import { SignJWT, importPKCS8 } from "jose";
-import { action } from "./_generated/server";
+import { action, type ActionCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
-import { vsCreate, vsValidateOtp, type VsMethod, type VsLanguage } from "./verifyspeed";
-import { pxlSendOtp, pxlVerifyOtp } from "./pixelence";
+import { vsCreate, vsValidateOtp, type VsLanguage } from "./verifyspeed";
+import { PxlError, pxlSendOtp, pxlVerifyOtp } from "./pixelence";
 import { isValidPhone } from "./otpLimits";
 
 // Pixelence verify returns a status string; map it to the error codes OtpLogin
@@ -72,7 +72,53 @@ async function mintSessionJwt(claims: {
     .sign(key);
 }
 
-// Step 1 — send an OTP. VerifySpeed delivers the code over the chosen channel.
+// Sends a WhatsApp code through Pixelence, or through VerifySpeed when Pixelence
+// can't. If neither can, it throws Pixelence's error.
+async function sendCode(phone: string, language: VsLanguage, clientIpv4: string) {
+  try {
+    const sent = await pxlSendOtp({ phone, channel: "whatsapp" });
+    return { key: sent.requestId, expiresAt: sent.expiresAt, trouble: false };
+  } catch (err) {
+    console.error("Pixelence could not send a code, trying VerifySpeed.", err);
+    try {
+      const sent = await vsCreate({ methodName: "whatsapp-otp", language, phoneNumber: phone }, clientIpv4);
+      return {
+        key: sent.verificationKey,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        verifySpeed: true,
+        trouble: isTrouble(err),
+      };
+    } catch (backupErr) {
+      console.error("VerifySpeed could not send it either.", backupErr);
+      throw err;
+    }
+  }
+}
+
+// Whether Pixelence itself fails, not just this one number.
+const isTrouble = (err: unknown) => !(err instanceof PxlError && err.aboutNumber);
+
+// Checks a code: the phone it was sent to, or why it isn't right. The phone comes
+// from the row saved when the code was sent (pixelenceOtp.ts), never from the client.
+async function checkCode(
+  ctx: Pick<ActionCtx, "runMutation">,
+  { code, verificationKey }: { code: string; verificationKey: string },
+): Promise<{ phone: string } | { errorCode: string }> {
+  const sent = await ctx.runMutation(internal.pixelenceOtp.takeTry, { requestId: verificationKey });
+  // Unknown or guessed too often: only a new code helps.
+  if (!sent?.allowed) return { errorCode: "OTP_EXPIRED" };
+  if (sent.verifySpeed) {
+    const result = await vsValidateOtp({ code, verificationKey });
+    if (!result.succeed) return { errorCode: result.errorCode ?? "OTP_INVALID" };
+  } else {
+    const result = await pxlVerifyOtp({ requestId: verificationKey, code });
+    if (!result.verified) return { errorCode: pxlErrorCode(result.status) };
+  }
+  await ctx.runMutation(internal.pixelenceOtp.clearRequest, { requestId: verificationKey });
+  return { phone: sent.phone };
+}
+
+// Step 1 — send an OTP on WhatsApp (sendCode).
 // Only our website may ask (src/routes/api/auth.send-otp.ts): it knows the
 // visitor's real address, which the limits need, and proves itself with
 // OTP_GATE_SECRET. While that isn't set on this deployment, direct calls still
@@ -113,48 +159,30 @@ export const sendOtp = action({
       throw new ConvexError({ code: "NEEDS_WHATSAPP" });
     }
 
-    // WhatsApp codes go through Pixelence; Telegram/SMS stay on VerifySpeed.
-    // The returned verificationKey is Pixelence's requestId; verifyOtp knows a
-    // key is Pixelence's when pixelenceOtp has a row for it.
-    if (args.methodName === "whatsapp-otp") {
-      let sent;
-      try {
-        sent = await pxlSendOtp({ phone: args.phoneNumber, channel: "whatsapp" });
-      } catch (err) {
-        await ctx.runMutation(internal.otpLimits.releaseSendSlot, { slotId: slot.slotId });
-        throw err;
-      }
-      await ctx.runMutation(internal.pixelenceOtp.recordRequest, {
-        requestId: sent.requestId,
-        phone: args.phoneNumber,
-        expiresAt: sent.expiresAt,
-      });
-      return { verificationKey: sent.requestId, methodName: args.methodName };
-    }
-
-    let created;
+    let sent;
     try {
-      created = await vsCreate(
-        {
-          methodName: args.methodName as VsMethod,
-          language: (args.language ?? "en") as VsLanguage,
-          phoneNumber: args.phoneNumber,
-        },
-        args.clientIpv4,
-      );
+      sent = await sendCode(args.phoneNumber, args.language ?? "en", args.clientIpv4);
     } catch (err) {
       // Nothing was sent, so it doesn't count against the seller.
       await ctx.runMutation(internal.otpLimits.releaseSendSlot, { slotId: slot.slotId });
+      if (isTrouble(err)) await ctx.runMutation(internal.notifications.codesTrouble, { backupWorks: false });
       throw err;
     }
-    return { verificationKey: created.verificationKey, methodName: created.methodName };
+    await ctx.runMutation(internal.pixelenceOtp.recordRequest, {
+      requestId: sent.key,
+      phone: args.phoneNumber,
+      expiresAt: sent.expiresAt,
+      verifySpeed: sent.verifySpeed,
+    });
+    if (sent.trouble) await ctx.runMutation(internal.notifications.codesTrouble, { backupWorks: true });
+    return { verificationKey: sent.key, methodName: args.methodName };
   },
 });
 
-// Step 2 — validate the OTP. On success VerifySpeed returns the verified phone;
-// we upsert the user and mint a session JWT. Validating inside Convex means a
-// direct call still needs a live code — the mint path is never a bare
-// "session for phone X" endpoint.
+// Step 2 — validate the OTP. On success we upsert the user of the phone it was
+// sent to and mint a session JWT. Validating inside Convex means a direct call
+// still needs a live code — the mint path is never a bare "session for phone X"
+// endpoint.
 export const verifyOtp = action({
   args: { code: v.string(), verificationKey: v.string() },
   returns: v.object({
@@ -176,47 +204,13 @@ export const verifyOtp = action({
     errorCode?: string;
     errorMessage?: string;
   }> => {
-    // A Pixelence (WhatsApp) code is recognised by its stored requestId → phone
-    // mapping. The phone comes from that row, never from the client.
-    const pxl = await ctx.runMutation(internal.pixelenceOtp.takeTry, {
-      requestId: verificationKey,
-    });
-    if (pxl) {
-      if (!pxl.allowed) return { ok: false, errorCode: "OTP_EXPIRED" };
-      const pxlResult = await pxlVerifyOtp({ requestId: verificationKey, code });
-      if (!pxlResult.verified) {
-        return { ok: false, errorCode: pxlErrorCode(pxlResult.status) };
-      }
-      await ctx.runMutation(internal.pixelenceOtp.clearRequest, { requestId: verificationKey });
-      const upserted = await ctx.runMutation(internal.users.upsertUserByPhone, {
-        phone: pxl.phone,
-        onWhatsapp: true,
-      });
-      const pxlJwt = await mintSessionJwt({
-        userId: upserted.userId,
-        phone: pxl.phone,
-        role: upserted.role,
-        sessionVersion: upserted.sessionVersion,
-      });
-      return { ok: true, userId: upserted.userId, role: upserted.role, jwt: pxlJwt };
-    }
+    const checked = await checkCode(ctx, { code, verificationKey });
+    if ("errorCode" in checked) return { ok: false, errorCode: checked.errorCode };
 
-    const result = await vsValidateOtp({ code, verificationKey });
-
-    if (!result.succeed) {
-      return {
-        ok: false,
-        errorCode: result.errorCode ?? "OTP_INVALID",
-        errorMessage: result.errorMessage ?? undefined,
-      };
-    }
-
-    const phone = result.phoneNumber;
-    if (!phone) return { ok: false, errorCode: "NO_PHONE" };
-
+    const { phone } = checked;
     const { userId, role, sessionVersion } = await ctx.runMutation(internal.users.upsertUserByPhone, {
       phone,
-      onWhatsapp: false,
+      onWhatsapp: true,
     });
     const jwt = await mintSessionJwt({ userId, phone, role, sessionVersion });
     return { ok: true, userId, role, jwt };
@@ -271,48 +265,20 @@ export const verifyOtpForPhoneChange = action({
     const identity = await ctx.auth.getUserIdentity();
     const session = typeof identity?.session === "string" ? identity.session : undefined;
 
+    const checked = await checkCode(ctx, { code, verificationKey });
+    if ("errorCode" in checked) return { ok: false, errorCode: checked.errorCode };
+
     // The number is saved here, on the server, from the verified code: the
     // browser never sends the number to save.
-    const save = async (verifiedPhone: string, onWhatsapp: boolean) => {
-      const res = await ctx.runMutation(internal.users.setVerifiedPhone, {
-        userId: me._id,
-        newPhone: verifiedPhone,
-        onWhatsapp,
-        session,
-      });
-      return res === "taken"
-        ? { ok: false, errorCode: "PHONE_TAKEN" }
-        : { ok: true, verifiedPhone };
-    };
-
-    // Pixelence (WhatsApp) path: the verified phone is the one we stored at send.
-    const pxl = await ctx.runMutation(internal.pixelenceOtp.takeTry, {
-      requestId: verificationKey,
+    const saved = await ctx.runMutation(internal.users.setVerifiedPhone, {
+      userId: me._id,
+      newPhone: checked.phone,
+      onWhatsapp: true,
+      session,
     });
-    if (pxl) {
-      if (!pxl.allowed) return { ok: false, errorCode: "OTP_EXPIRED" };
-      const pxlResult = await pxlVerifyOtp({ requestId: verificationKey, code });
-      if (!pxlResult.verified) {
-        return { ok: false, errorCode: pxlErrorCode(pxlResult.status) };
-      }
-      await ctx.runMutation(internal.pixelenceOtp.clearRequest, { requestId: verificationKey });
-      return await save(pxl.phone, true);
-    }
-
-    const result = await vsValidateOtp({ code, verificationKey });
-
-    if (!result.succeed) {
-      return {
-        ok: false,
-        errorCode: result.errorCode ?? "OTP_INVALID",
-        errorMessage: result.errorMessage ?? undefined,
-      };
-    }
-
-    const phone = result.phoneNumber;
-    if (!phone) return { ok: false, errorCode: "NO_PHONE" };
-
-    return await save(phone, false);
+    return saved === "taken"
+      ? { ok: false, errorCode: "PHONE_TAKEN" }
+      : { ok: true, verifiedPhone: checked.phone };
   },
 });
 

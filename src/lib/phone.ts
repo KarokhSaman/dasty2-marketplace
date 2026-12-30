@@ -1,4 +1,4 @@
-// Phone helpers for the VerifySpeed OTP login. VerifySpeed requires E.164
+// Phone helpers for the OTP login. Codes need the full number, E.164
 // (`+<country><number>`); sellers type a local Iraqi number like 07XXXXXXXXX.
 
 export const DEFAULT_DIAL_CODE = '+964' // Iraq
@@ -59,17 +59,28 @@ export const OTP_METHODS: Array<{ id: string; label: string; icon: string }> = [
   { id: 'telegram-otp', label: 'Telegram', icon: '✈️' },
 ]
 
-// Combine a selected dial code with a locally-typed number into E.164.
-// Strips non-digits, drops a single leading trunk 0 (Iraqi mobiles: 07.. → 7..).
-export function toE164(dialCode: string, local: string): string {
-  const digits = local.replace(/\D/g, '').replace(/^0+/, '')
-  const cc = dialCode.replace(/[^\d+]/g, '')
-  return `${cc.startsWith('+') ? cc : `+${cc}`}${digits}`
+// Accept Kurdish/Arabic digits too, stored as 0-9.
+export function toAsciiDigits(text: string): string {
+  return text.replace(/[٠-٩۰-۹]/g, (d) => String(((d.charCodeAt(0) - 0x0660) % 0x90) % 10))
 }
 
-// Loose sanity check — enough digits to be a real number, not full validation
-// (VerifySpeed is the source of truth once the code is sent).
-export function isPlausiblePhone(dialCode: string, local: string): boolean {
+// The number after the country code: without the leading 0 (07.. → 7..), and for
+// Iraq also without a country code that was typed too, or filled in by the phone
+// (+964 750.., 00964 0750..). An Iraqi mobile number is a 7 and nine more digits.
+function localDigits(dialCode: string, local: string): string {
   const digits = local.replace(/\D/g, '').replace(/^0+/, '')
-  return digits.length >= 6 && digits.length <= 14
+  return dialCode === DEFAULT_DIAL_CODE ? digits.replace(/^9640*(?=7\d{9}$)/, '') : digits
+}
+
+// Combine a selected dial code with a locally-typed number into E.164.
+export function toE164(dialCode: string, local: string): string {
+  const cc = dialCode.replace(/[^\d+]/g, '')
+  return `${cc.startsWith('+') ? cc : `+${cc}`}${localDigits(dialCode, local)}`
+}
+
+// Whether it can be a real number: exact for Iraq, a loose check on the length
+// elsewhere. The server decides (isValidPhone in convex/otpLimits.ts).
+export function isPlausiblePhone(dialCode: string, local: string): boolean {
+  const digits = localDigits(dialCode, local)
+  return dialCode === DEFAULT_DIAL_CODE ? /^7\d{9}$/.test(digits) : digits.length >= 6 && digits.length <= 14
 }

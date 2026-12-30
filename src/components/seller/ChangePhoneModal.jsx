@@ -3,9 +3,9 @@ import { useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import * as m from "@/paraglide/messages";
 import { getLocale, getTextDirection } from "@/paraglide/runtime";
-import { DEFAULT_DIAL_CODE, DIAL_CODES, toE164, isPlausiblePhone } from "@/lib/phone";
+import { DEFAULT_DIAL_CODE, DIAL_CODES, isPlausiblePhone, toAsciiDigits, toE164 } from "@/lib/phone";
 import CustomSelect from "@/components/ui/CustomSelect";
-import { OtpPhoneMessage } from "@/components/auth/OtpLogin";
+import { OtpPhoneMessage, badPhoneMessage } from "@/components/auth/OtpLogin";
 
 export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
   const locale = getLocale();
@@ -26,7 +26,7 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
     e.preventDefault();
     setError("");
     if (!isPlausiblePhone(dialCode, local)) {
-      setError("Please enter a valid phone number");
+      setError(badPhoneMessage(dialCode));
       return;
     }
     setLoading(true);
@@ -129,7 +129,7 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
                   type="tel"
                   inputMode="numeric"
                   value={local}
-                  onChange={(e) => setLocal(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => setLocal(toAsciiDigits(e.target.value).replace(/\D/g, ""))}
                   placeholder="7X0000000"
                   required
                   className="flex-1 rounded-xl border border-[var(--color-hairline)] bg-white px-4 py-2.5 text-[var(--color-ink)] placeholder:text-[var(--color-ink-fade)] focus:outline-none focus:border-[var(--color-ember-300)] focus:ring-4 focus:ring-[var(--color-ember-100)]/50 transition"
@@ -175,7 +175,7 @@ export default function ChangePhoneModal({ currentPhone, onClose, onSuccess }) {
               <input
                 type="text"
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                onChange={(e) => setCode(toAsciiDigits(e.target.value).replace(/\D/g, "").slice(0, 6))}
                 placeholder="000000"
                 maxLength="6"
                 required

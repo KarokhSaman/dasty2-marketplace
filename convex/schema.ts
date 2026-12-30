@@ -315,6 +315,8 @@ export default defineSchema({
     expiresAt: v.number(),
     // Codes tried so far, right or wrong.
     tries: v.optional(v.number()),
+    // Sent by the backup, VerifySpeed, because Pixelence couldn't.
+    verifySpeed: v.optional(v.boolean()),
   }).index("by_request", ["requestId"]),
 }, {
   // Remove this after migrateToVerifySpeed has run on all deployments.
