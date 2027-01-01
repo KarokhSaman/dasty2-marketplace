@@ -51,6 +51,8 @@ export const BRAND_CATEGORIES = {
   "Motorola": ["Electronic"],
   "GHB": ["Electronic"],
   "Boifun": ["Electronic"],
+  "ieGeek": ["Electronic"],
+  "Arenti": ["Electronic"],
   "Elvie": ["Breast Pump"],
   "Halo": ["Bassinet"],
   "Happiest Baby": ["Bassinet"],
@@ -77,8 +79,8 @@ export function brandLogo(brand) {
 // Logos that spell out the brand name clearly; the rest are symbols, so a tag
 // shows the brand name beside them.
 const WORDMARK_LOGOS = new Set([
-  "4baby", "baby-brezza", "babyzen", "boifun", "chicco", "dr-brown-s", "dsland", "elvie", "fisher-price",
-  "ghb", "graco", "halo", "happiest-baby", "hauck", "ikea", "inglesina", "joie", "kidilo", "lansinoh",
+  "4baby", "arenti", "baby-brezza", "babyzen", "boifun", "chicco", "dr-brown-s", "dsland", "elvie", "fisher-price",
+  "ghb", "graco", "halo", "happiest-baby", "hauck", "iegeek", "ikea", "inglesina", "joie", "kidilo", "lansinoh",
   "mamas-papas", "owlet", "uppababy", "vtech",
 ]);
 /** Whether the brand's logo reads as its name, so the name needn't be written next to it. */
