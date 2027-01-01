@@ -94,13 +94,14 @@ export const create = mutation({
 
 // Login codes can't go out as usual (authActions.sendOtp). The admin should hear it
 // at once, because sellers only see "Something went wrong". One a day of each kind.
+// `problem` is what Psoola's trouble is, in words (psoola.ts).
 export const codesTrouble = internalMutation({
-  args: { backupWorks: v.boolean() },
+  args: { problem: v.string(), backupWorks: v.boolean() },
   returns: v.null(),
-  handler: async (ctx, { backupWorks }) => {
+  handler: async (ctx, { problem, backupWorks }) => {
     const message = backupWorks
-      ? "WhatsApp codes: Pixelence is not working. Codes go through VerifySpeed for now."
-      : "WhatsApp codes are not working. Nobody can log in or sign up right now.";
+      ? `WhatsApp codes: ${problem}. Codes go through VerifySpeed for now.`
+      : `Nobody can log in or sign up: ${problem}, and VerifySpeed can't send codes either.`;
     const latest = await ctx.db
       .query("notifications")
       .withIndex("by_sellerId", (q) => q.eq("sellerId", "ADMIN"))

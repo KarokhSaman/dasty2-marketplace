@@ -1,4 +1,4 @@
-// Login codes: sent through Pixelence, through VerifySpeed when Pixelence can't, checked by
+// Login codes: sent through Psoola, through VerifySpeed when Psoola can't, checked by
 // whoever sent them; and the ways people type a phone number. Nothing is really sent.
 import { fake, reset, ctx, ok, run } from "./fake-convex";
 import * as AA from "../convex/authActions";
@@ -15,7 +15,7 @@ run(async () => {
     JWT_PRIVATE_KEY: Buffer.from(privateKey.export({ type: "pkcs8", format: "pem" }) as string).toString("base64"),
     CONVEX_SITE_URL: "https://x",
     JWKS: '{"keys":[{"kid":"k"}]}',
-    PIXELENCE_API_KEY: "p",
+    PSOOLA_OTP_API_KEY: "psoola-key",
     VERIFYSPEED_SERVER_KEY: "v",
     OTP_GATE_SECRET: "gate",
   });
@@ -24,17 +24,18 @@ run(async () => {
   // The two services, and what they answer.
   let calls: any[] = [];
   let keys = 0;
-  const pxlSends = () => Response.json({ requestId: "p" + ++keys, expiresAt: fake.now + 6e5 });
+  const psSends = () =>
+    Response.json({ requestId: "p" + ++keys, status: "pending", channel: "whatsapp", expiresAt: fake.now + 6e5, expiresInSeconds: 600, replayed: false });
   const vsSends = () => Response.json({ verificationKey: "v" + ++keys, methodName: "whatsapp-otp" });
-  // What their address really answered while it was down: no JSON at all.
+  // What an address answers while it is down (Pixelence, December 2026): no JSON at all.
   const down = () => new Response("error code: 1014", { status: 403 });
   const refuses = (error: string, status: number) => () => Response.json({ error }, { status });
-  let pxl: any, vs: any, pxlChecks: any, vsChecks: any;
+  let ps: any, vs: any, psChecks: any, vsChecks: any;
   globalThis.fetch = (async (url: string, init: any) => {
-    const who = url.includes("pixelence") ? "pixelence" : "verifyspeed";
+    const who = url.startsWith("https://messages.psoola.com/v1/otp/") ? "psoola" : "verifyspeed";
     const checking = /verify$|validate-otp$/.test(url);
-    calls.push({ who: checking ? who + " check" : who, headers: init.headers, body: JSON.parse(init.body) });
-    return who === "pixelence" ? (checking ? pxlChecks() : pxl()) : checking ? vsChecks() : vs();
+    calls.push({ who: checking ? who + " check" : who, url, method: init.method, headers: init.headers, body: JSON.parse(init.body) });
+    return who === "psoola" ? (checking ? psChecks() : ps()) : checking ? vsChecks() : vs();
   }) as any;
   const who = () => calls.map((c) => c.who).join();
 
@@ -55,8 +56,8 @@ run(async () => {
     reset();
     calls = [];
     fake.now += 3 * 36e5;
-    [pxl, vs] = [pxlSends, vsSends];
-    pxlChecks = () => Response.json({ verified: true, status: "verified" });
+    [ps, vs] = [psSends, vsSends];
+    psChecks = () => Response.json({ verified: true, status: "verified" });
     vsChecks = () => Response.json({ succeed: true, phoneNumber: "9647509999999" });
   };
   const NEW = "+9647508888888";
@@ -72,26 +73,54 @@ run(async () => {
   const user = (phone: string) => fake.db.users.find((u: any) => u.phone === phone);
   const notices = () => fake.db.notifications.map((n: any) => n.message);
 
-  // Pixelence works: the backup is not touched
+  // Psoola works: the backup is not touched
   start();
   let r: any = await send();
-  ok("sent by Pixelence only", r.key?.[0] === "p" && who() === "pixelence" && calls[0].body.channel === "whatsapp");
+  ok("sent by Psoola only", r.key?.[0] === "p" && who() === "psoola");
+  // Exactly what its documentation asks for; it refuses any other field.
+  const asks = (c: any, path: string, body: any) =>
+    c.url === "https://messages.psoola.com/v1/otp/" + path &&
+    c.method === "POST" &&
+    c.headers.authorization === "Bearer psoola-key" &&
+    c.headers["content-type"] === "application/json" &&
+    JSON.stringify(c.body) === JSON.stringify(body);
+  ok("as Psoola wants it", asks(calls[0], "send", { phone: NEW, channel: "whatsapp" }));
+  ok("with a key of its own for each code", /^[!-~]{16,128}$/.test(calls[0].headers["idempotency-key"]));
   ok("no notice", notices().length === 0);
   let v: any = await check(r.key);
   ok("signs in, WhatsApp confirmed", v.ok && v.jwt && user(NEW)?.whatsappOkAt);
-  ok("a code works once", (await check(r.key)).errorCode === "OTP_EXPIRED" && who() === "pixelence,pixelence check");
+  ok("the check too", asks(calls[1], "verify", { requestId: r.key, code: "123456" }));
+  ok("a code works once", (await check(r.key)).errorCode === "OTP_EXPIRED" && who() === "psoola,psoola check");
+  await send();
+  ok("the next code has a new key", calls[2].headers["idempotency-key"] !== calls[0].headers["idempotency-key"]);
 
-  // Pixelence is down, as in December 2026
+  // What Psoola says about a code that isn't right
+  for (const [status, http, says] of [
+    ["invalid", 200, "OTP_INVALID"],
+    ["not_found", 404, "OTP_INVALID"],
+    ["expired", 200, "OTP_EXPIRED"],
+    ["canceled", 200, "OTP_EXPIRED"],
+    ["too_many_attempts", 200, "OTP_EXPIRED"],
+    ["already_used", 200, "OTP_ALREADY_VERIFIED"],
+  ] as any) {
+    start();
+    r = await send();
+    psChecks = () => Response.json({ verified: false, status }, { status: http });
+    v = await check(r.key);
+    ok(`${status}: not signed in`, !v.ok && !v.jwt && v.errorCode === says && !user(NEW));
+  }
+
+  // Psoola is down
   start();
-  pxl = down;
+  ps = down;
   r = await send();
-  ok("the backup sends it", r.key?.[0] === "v" && who() === "pixelence,verifyspeed");
+  ok("the backup sends it", r.key?.[0] === "v" && who() === "psoola,verifyspeed");
   const b = calls[1];
   ok("on WhatsApp, to the same number, in the same language", b.body.methodName === "whatsapp-otp" && b.body.phoneNumber === NEW && b.body.language === "ckb");
-  ok("the admin hears it", notices().length === 1 && /VerifySpeed/.test(notices()[0]) && fake.db.notifications[0].sellerId === "ADMIN" && !fake.db.notifications[0].read);
+  ok("the admin hears it", notices().join() === "WhatsApp codes: Psoola is not working. Codes go through VerifySpeed for now." && fake.db.notifications[0].sellerId === "ADMIN" && !fake.db.notifications[0].read);
   ok("it counts as a send", fake.db.otpSends.length === 1);
   v = await check(r.key);
-  ok("the backup checks it", v.ok && who() === "pixelence,verifyspeed,verifyspeed check" && calls[2].body.verificationKey === r.key);
+  ok("the backup checks it", v.ok && who() === "psoola,verifyspeed,verifyspeed check" && calls[2].body.verificationKey === r.key);
   ok("for the number it was sent to", user(NEW)?.whatsappOkAt && !user("+9647509999999"));
   ok("also works once", (await check(r.key)).errorCode === "OTP_EXPIRED");
   await send();
@@ -100,27 +129,46 @@ run(async () => {
   await send();
   ok("again the next day", notices().length === 2);
 
-  // Every other way Pixelence can fail
-  for (const [name, answer] of [
-    ["no credit", refuses("insufficient_credits", 402)],
-    ["app off", refuses("app_disabled", 403)],
-    ["server error", () => new Response("<html>", { status: 500 })],
-    ["no connection", () => Promise.reject(new TypeError("fetch failed"))],
-    ["no answer in time", () => Promise.reject(new DOMException("timed out", "TimeoutError"))],
+  // Every other way Psoola can fail, and what the admin reads
+  for (const [name, answer, says] of [
+    ["no credit", refuses("insufficient_credits", 402), "Psoola has no credit left"],
+    ["wrong key", refuses("invalid_api_key", 401), "Psoola refused the key"],
+    ["another kind of key", refuses("missing_api_key", 401), "Psoola refused the key"],
+    ["app off", refuses("app_disabled", 403), "the OTP app is turned off at Psoola"],
+    ["WhatsApp off", refuses("channel_disabled", 422), "WhatsApp is turned off in the Psoola app"],
+    ["something new", refuses("request_in_progress", 409), "Psoola is not working"],
+    ["server error", () => new Response("<html>", { status: 500 }), "Psoola is not working"],
+    ["no connection", () => Promise.reject(new TypeError("fetch failed")), "Psoola is not working"],
+    ["no answer in time", () => Promise.reject(new DOMException("timed out", "TimeoutError")), "Psoola is not working"],
   ] as any) {
     start();
-    pxl = answer;
+    ps = answer;
     r = await send();
-    ok(name + ": the backup sends it, the admin hears it", r.key?.[0] === "v" && notices().length === 1);
+    ok(name + ": the backup sends it", r.key?.[0] === "v" && who() === "psoola,verifyspeed");
+    ok(name + ": the admin hears why", notices().join() === `WhatsApp codes: ${says}. Codes go through VerifySpeed for now.`);
   }
+  for (const code of ["delivery_failed", "invalid_phone", "rate_limited"]) {
+    start();
+    ps = refuses(code, 502);
+    r = await send();
+    ok(code + ", only this number: backup, but no notice", r.key?.[0] === "v" && notices().length === 0);
+  }
+
+  // The key on the server: missing, and pasted with an empty line
   start();
-  pxl = refuses("delivery_failed", 502);
+  delete process.env.PSOOLA_OTP_API_KEY;
   r = await send();
-  ok("only this number failed: backup, but no notice", r.key?.[0] === "v" && notices().length === 0);
+  ok("no key: the backup sends it, Psoola isn't asked", r.key?.[0] === "v" && who() === "verifyspeed");
+  ok("no key: the admin hears it", /^WhatsApp codes: the Psoola key is missing\./.test(notices().join()));
+  start();
+  process.env.PSOOLA_OTP_API_KEY = " psoola-key\n";
+  await send();
+  ok("spaces around the key don't matter", calls[0].headers.authorization === "Bearer psoola-key");
+  process.env.PSOOLA_OTP_API_KEY = "psoola-key";
 
   // Wrong codes with the backup
   start();
-  pxl = down;
+  ps = down;
   r = await send();
   vsChecks = () => Response.json({ succeed: false, errorCode: "OTP_INVALID" });
   for (let i = 0; i < 5; i++) ok("wrong code " + i, (await check(r.key, "000000")).errorCode === "OTP_INVALID");
@@ -131,15 +179,18 @@ run(async () => {
 
   // Both down
   start();
-  [pxl, vs] = [down, refuses("x", 500)];
+  [ps, vs] = [down, refuses("x", 500)];
   r = await send();
-  ok("both down: an error", /Pixelence OTP send failed: HTTP 403/.test(r.error));
+  ok("both down: an error", /Psoola OTP send failed: HTTP 403/.test(r.error));
   ok("it doesn't use up a try", fake.db.otpSends.length === 0 && fake.db.pixelenceOtp.length === 0);
-  ok("the admin hears that nobody can log in", notices().length === 1 && /Nobody can log in/.test(notices()[0]));
+  ok(
+    "the admin hears that nobody can log in",
+    notices().join() === "Nobody can log in or sign up: Psoola is not working, and VerifySpeed can't send codes either.",
+  );
 
   // The limits and refusals from before still hold
   start();
-  pxl = down;
+  ps = down;
   for (let i = 0; i < 3; i++) ok("code " + i, (await send()).key);
   const before = calls.length;
   ok("the 4th within the hour is refused", (await send()).error === "OTP_LIMIT" && calls.length === before);
@@ -147,7 +198,7 @@ run(async () => {
   ok("SMS is refused", (await send({ methodName: "sms-otp", clientIpv4: "37.0.0.2" })).error === "NEEDS_WHATSAPP" && calls.length === before);
   ok("a bad number is refused", (await send({ phoneNumber: "+964750888888" })).error === "BAD_PHONE" && calls.length === before);
   start();
-  pxl = down;
+  ps = down;
   await send();
   await send({ clientIpv4: "2a02:2f0:1:2" });
   ok("only a full address is passed on", calls[1].headers["client-ipv4-address"] === "37.0.0.1" && !("client-ipv4-address" in calls[3].headers));
@@ -155,7 +206,7 @@ run(async () => {
   // Changing a number with a code from the backup
   const change = async (phoneNumber: string) => {
     start();
-    pxl = down;
+    ps = down;
     const { key } = await send({ phoneNumber });
     fake.token = { subject: "s1", phone: "+9647501111111", role: "seller" };
     const res = await (AA.verifyOtpForPhoneChange as any).handler(act, { code: "123456", verificationKey: key });

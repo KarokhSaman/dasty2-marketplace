@@ -1,7 +1,10 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 
-// Pixelence's /v1/otp/verify returns only { verified, status } — it never
+// The login codes that were sent. (Named after Pixelence, the supplier before
+// Psoola; the table keeps the name so its rows don't have to move.)
+//
+// Psoola's /v1/otp/verify returns only { verified, status } — it never
 // echoes the phone number. So when we send a WhatsApp code we remember which
 // phone a requestId belongs to here, and verify looks it up. The client only
 // ever sees the requestId (as the opaque verificationKey); it cannot pick which

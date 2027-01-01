@@ -6,7 +6,7 @@ A second-hand marketplace for Iraqi Kurdistan, built with TanStack Start and dep
 
 - **Framework** — [TanStack Start](https://tanstack.com/start) (React, file-based routing, SSR)
 - **Backend** — [Convex](https://convex.dev) (real-time database, mutations, queries)
-- **Auth** — [VerifySpeed](https://verifyspeed.com) phone-OTP (WhatsApp/Telegram/SMS) + self-hosted RS256 session JWT verified by Convex
+- **Auth** — phone-OTP on WhatsApp through [Psoola](https://messages.psoola.com), with [VerifySpeed](https://verifyspeed.com) as the backup + self-hosted RS256 session JWT verified by Convex
 - **Styling** — Tailwind CSS v4
 - **i18n** — [Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) (English, Kurdish Sorani, Arabic)
 - **Images** — Cloudflare R2 (via `@convex-dev/r2`)
