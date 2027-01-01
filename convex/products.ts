@@ -1261,6 +1261,9 @@ export const sellerUpdate = mutation({
     const profit = resolveProfit(fields.price, store ?? seller, dropsOffer ? null : offer);
     await ctx.db.patch(id, {
       ...fields,
+      // The form leaves out what the seller emptied, and a patch keeps what it isn't given.
+      brand: fields.brand,
+      stock: fields.stock,
       condition: store ? "new" : fields.condition,
       storeId,
       ...(store?.city ? { city: store.city } : {}),

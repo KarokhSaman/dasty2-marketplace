@@ -84,6 +84,8 @@ export const update = mutation({
       ...fields,
       title: fields.title.trim(),
       flatFeeAmount: fields.type === "flat_fee" ? fields.flatFeeAmount : undefined,
+      // "Any price" comes without a limit, and a patch keeps what it isn't given.
+      maxPrice: fields.maxPrice,
     });
     await ctx.db.insert("adminLogs", {
       adminName: user!.name,
