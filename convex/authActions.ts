@@ -6,12 +6,12 @@ import { SignJWT, importPKCS8 } from "jose";
 import { action, type ActionCtx } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { vsCreate, vsValidateOtp, type VsLanguage } from "./verifyspeed";
-import { PxlError, pxlSendOtp, pxlVerifyOtp } from "./pixelence";
+import { psoolaSendOtp, psoolaTrouble, psoolaVerifyOtp } from "./psoola";
 import { isValidPhone } from "./otpLimits";
 
-// Pixelence verify returns a status string; map it to the error codes OtpLogin
+// Psoola verify returns a status string; map it to the error codes OtpLogin
 // already understands (errorFor in OtpLogin.jsx).
-function pxlErrorCode(status: string): string {
+function psoolaErrorCode(status: string): string {
   switch (status) {
     case "expired":
     case "canceled":
@@ -72,21 +72,21 @@ async function mintSessionJwt(claims: {
     .sign(key);
 }
 
-// Sends a WhatsApp code through Pixelence, or through VerifySpeed when Pixelence
-// can't. If neither can, it throws Pixelence's error.
+// Sends a WhatsApp code through Psoola, or through VerifySpeed when Psoola can't.
+// If neither can, it throws Psoola's error.
 async function sendCode(phone: string, language: VsLanguage, clientIpv4: string) {
   try {
-    const sent = await pxlSendOtp({ phone, channel: "whatsapp" });
-    return { key: sent.requestId, expiresAt: sent.expiresAt, trouble: false };
+    const sent = await psoolaSendOtp({ phone, channel: "whatsapp" });
+    return { key: sent.requestId, expiresAt: sent.expiresAt };
   } catch (err) {
-    console.error("Pixelence could not send a code, trying VerifySpeed.", err);
+    console.error("Psoola could not send a code, trying VerifySpeed.", err);
     try {
       const sent = await vsCreate({ methodName: "whatsapp-otp", language, phoneNumber: phone }, clientIpv4);
       return {
         key: sent.verificationKey,
         expiresAt: Date.now() + 10 * 60 * 1000,
         verifySpeed: true,
-        trouble: isTrouble(err),
+        problem: psoolaTrouble(err),
       };
     } catch (backupErr) {
       console.error("VerifySpeed could not send it either.", backupErr);
@@ -94,9 +94,6 @@ async function sendCode(phone: string, language: VsLanguage, clientIpv4: string)
     }
   }
 }
-
-// Whether Pixelence itself fails, not just this one number.
-const isTrouble = (err: unknown) => !(err instanceof PxlError && err.aboutNumber);
 
 // Checks a code: the phone it was sent to, or why it isn't right. The phone comes
 // from the row saved when the code was sent (pixelenceOtp.ts), never from the client.
@@ -111,8 +108,8 @@ async function checkCode(
     const result = await vsValidateOtp({ code, verificationKey });
     if (!result.succeed) return { errorCode: result.errorCode ?? "OTP_INVALID" };
   } else {
-    const result = await pxlVerifyOtp({ requestId: verificationKey, code });
-    if (!result.verified) return { errorCode: pxlErrorCode(result.status) };
+    const result = await psoolaVerifyOtp({ requestId: verificationKey, code });
+    if (!result.verified) return { errorCode: psoolaErrorCode(result.status) };
   }
   await ctx.runMutation(internal.pixelenceOtp.clearRequest, { requestId: verificationKey });
   return { phone: sent.phone };
@@ -165,7 +162,8 @@ export const sendOtp = action({
     } catch (err) {
       // Nothing was sent, so it doesn't count against the seller.
       await ctx.runMutation(internal.otpLimits.releaseSendSlot, { slotId: slot.slotId });
-      if (isTrouble(err)) await ctx.runMutation(internal.notifications.codesTrouble, { backupWorks: false });
+      const problem = psoolaTrouble(err);
+      if (problem) await ctx.runMutation(internal.notifications.codesTrouble, { problem, backupWorks: false });
       throw err;
     }
     await ctx.runMutation(internal.pixelenceOtp.recordRequest, {
@@ -174,7 +172,9 @@ export const sendOtp = action({
       expiresAt: sent.expiresAt,
       verifySpeed: sent.verifySpeed,
     });
-    if (sent.trouble) await ctx.runMutation(internal.notifications.codesTrouble, { backupWorks: true });
+    if (sent.problem) {
+      await ctx.runMutation(internal.notifications.codesTrouble, { problem: sent.problem, backupWorks: true });
+    }
     return { verificationKey: sent.key, methodName: args.methodName };
   },
 });

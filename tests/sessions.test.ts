@@ -12,7 +12,7 @@ run(async () => {
     JWT_PRIVATE_KEY: Buffer.from(privateKey.export({ type: "pkcs8", format: "pem" }) as string).toString("base64"),
     CONVEX_SITE_URL: "https://x",
     JWKS: '{"keys":[{"kid":"k"}]}',
-    PIXELENCE_API_KEY: "f",
+    PSOOLA_OTP_API_KEY: "f",
     ALLOW_MOCK_AUTH: "false",
   });
   globalThis.fetch = (async () => Response.json({ verified: true, status: "verified" })) as any;

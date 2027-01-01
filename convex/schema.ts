@@ -307,15 +307,16 @@ export default defineSchema({
     visitor: v.optional(v.string()),
   }).index("by_phone", ["phone"]),
 
-  // Maps a Pixelence WhatsApp OTP requestId to the phone it was sent to, since
-  // Pixelence's verify endpoint doesn't return the phone (convex/pixelenceOtp.ts).
+  // Maps a login code's requestId to the phone it was sent to, since Psoola's
+  // verify endpoint doesn't return the phone (convex/pixelenceOtp.ts). Named
+  // after Pixelence, the supplier before Psoola.
   pixelenceOtp: defineTable({
     requestId: v.string(),
     phone: v.string(),
     expiresAt: v.number(),
     // Codes tried so far, right or wrong.
     tries: v.optional(v.number()),
-    // Sent by the backup, VerifySpeed, because Pixelence couldn't.
+    // Sent by the backup, VerifySpeed, because Psoola couldn't.
     verifySpeed: v.optional(v.boolean()),
   }).index("by_request", ["requestId"]),
 }, {

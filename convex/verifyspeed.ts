@@ -1,6 +1,6 @@
 // VerifySpeed REST client (server-side only — server-key must never reach a
 // client). Docs: https://api.verifyspeed.com/v1/. Used by convex/authActions.ts
-// for WhatsApp login codes when Pixelence can't send them.
+// for WhatsApp login codes when Psoola can't send them.
 //
 // OTP flow: create (VerifySpeed sends the code) → validate-otp (VerifySpeed
 // checks the code, returns a proof token + the verified phone number).

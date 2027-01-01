@@ -31,7 +31,7 @@ export const Route = createFileRoute('/api/auth/verify-otp')({
             convexServerOptions(),
           )
         } catch (err) {
-          console.error('VerifySpeed verification failed', err)
+          console.error('Checking the login code failed', err)
           return Response.json(
             { ok: false, errorCode: 'VERIFY_FAILED' },
             { status: 502 },
