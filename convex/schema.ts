@@ -26,6 +26,9 @@ export default defineSchema({
     brand: v.optional(v.string()),
     condition: conditionValidator,
     price: v.number(),
+    // What the seller says they paid for it, in IQD. Never on a store product.
+    // Buyers get it only when the price is clearly lower (savingOn, discount.ts).
+    boughtFor: v.optional(v.number()),
     profit: v.number(),
     photos: v.array(v.string()),
     mainPhotoIndex: v.optional(v.number()),

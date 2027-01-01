@@ -1,6 +1,6 @@
-// Store-wide percentage discount with a date range. Pure functions, shared by the
-// server (public queries, sales) and the client (price display), so both always
-// agree on the discounted price.
+// Store-wide percentage discount with a date range, and the saving on what a seller
+// paid for an item. Pure functions, shared by the server (public queries, sales) and
+// the client (price display), so both always agree on them.
 
 export type StoreDiscount = { percent: number; start: string; end: string };
 
@@ -31,4 +31,21 @@ export function priceInfo(
     if (price < product.price) return { price, original: product.price, percent: d!.percent };
   }
   return { price: product.price, original: null, percent: null };
+}
+
+// The saving is told to buyers from this many percent. A smaller one makes an item
+// look worse, not better.
+export const MIN_SAVING = 20;
+
+// "Bought for 125,000, 40% less": what the seller paid and how much less the price
+// is, or null when buyers shouldn't see it. That is also every seller who asks as
+// much as they paid, or more: what it cost them stays private. The percentage is
+// rounded down, so it never promises too much. Stores have discounts instead.
+export function savingOn(
+  product: { price: number; boughtFor?: number | null; storeId?: string | null; isStore?: boolean },
+): { boughtFor: number; percent: number } | null {
+  const { price, boughtFor } = product;
+  if (!boughtFor || product.storeId || product.isStore) return null;
+  const percent = Math.floor(((boughtFor - price) * 100) / boughtFor);
+  return percent >= MIN_SAVING ? { boughtFor, percent } : null;
 }

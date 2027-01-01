@@ -12,7 +12,7 @@ import { brandLogo } from "@/lib/brands";
 import { CATEGORY_CONFIG } from "@/lib/categories";
 import {
   STORY_W as W, STORY_H as H, INK, INK_SOFT, BRAND, BRAND_LIGHT, BRAND_DARK, CARD_ART, STORY_FONT,
-  loadImage, loadStoryFonts, roundedRect, smartCrop, drawCardArt, drawBackdrop, drawHeader, drawBrandPill, pickTheme,
+  loadImage, loadStoryFonts, roundedRect, smartCrop, drawCardArt, drawBackdrop, drawHeader, drawBrandPill, drawSavingBadge, pickTheme,
 } from "@/lib/storyImage";
 
 export const REEL_MAX = 5;
@@ -169,6 +169,7 @@ function drawProduct(ctx, A, i, f) {
     ctx.fillStyle = "#f6eee5";
     ctx.fillRect(px, py, pw, ph);
   }
+  drawSavingBadge(ctx, { saving: p.saving, rtl: true, edge: px + pw - 10, top: py + 10, family: A.family });
   ctx.restore();
 
   if (brandImg) {

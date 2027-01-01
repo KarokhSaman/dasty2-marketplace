@@ -22,10 +22,10 @@ import {
 } from "./auth";
 import { logProductAction } from "./adminLogs";
 import { resolveProfit } from "./fees";
-import { checkTextLengths, oneLine, MAX_PENDING, MAX_POSTS_PER_DAY } from "./limits";
+import { checkTextLengths, oneLine, MAX_BOUGHT_FOR, MAX_PENDING, MAX_POSTS_PER_DAY } from "./limits";
 import { r2 } from "./r2";
 import { issueSeq } from "./seq";
-import { priceInfo, todayBaghdad, type StoreDiscount } from "./discount";
+import { priceInfo, savingOn, todayBaghdad, type StoreDiscount } from "./discount";
 
 type PublicProduct = Omit<Doc<"products">, "sellerId" | "sellerName" | "sellerPhone" | "profit" | "soldFromId" | "deleteRequestedAt" | "deleteRequestReason" | "deleteRequestFrom" | "offerId" | "offerDropped" | "editCount" | "soldReportedAt" | "feeReceiptUrl" | "feeReceiptAt" | "leadCount" | "lastLeadAt" | "followUpAt" | "availabilityCheckedAt" | "soldElsewhereAt" | "buyerThankedAt" | "sellerThankedAt" | "notes" | "approvedBy" | "storeId"> & { isStore: boolean };
 
@@ -39,6 +39,7 @@ const publicProductValidator = v.object({
   brand: v.optional(v.string()),
   condition: conditionValidator,
   price: v.number(),
+  boughtFor: v.optional(v.number()),
   photos: v.array(v.string()),
   mainPhotoIndex: v.optional(v.number()),
   storyCrop: v.optional(v.object({ url: v.string(), x: v.number(), y: v.number(), w: v.number(), h: v.number() })),
@@ -89,6 +90,8 @@ const toPublic = ({
   ...rest
 }: Doc<"products">): PublicProduct => ({
   ...rest,
+  // Only when buyers may see it: what a seller paid is otherwise theirs to know.
+  boughtFor: savingOn({ ...rest, storeId })?.boughtFor,
   // Holds a photo's link, so it goes when that photo is no longer on the product.
   storyCrop: keptStoryCrop(rest.storyCrop, rest.photos),
   isStore: !!storeId,
@@ -110,7 +113,7 @@ const OWN_PRODUCT_FIELDS = [
   ...STORE_OWNER_FIELDS,
   "sellerId", "sellerName", "sellerPhone", "notes", "offerId", "feeReceiptUrl", "feeReceiptAt",
   "deleteRequestedAt", "deleteRequestReason", "deleteRequestFrom", "soldElsewhereAt",
-  "featured", "featuredUntil",
+  "featured", "featuredUntil", "boughtFor",
 ] as const;
 
 function pick<K extends keyof Doc<"products">>(product: Doc<"products">, fields: readonly K[]) {
@@ -124,12 +127,14 @@ function validateListingInput({
   description,
   brand,
   price,
+  boughtFor,
   photos,
 }: {
   title: string;
   description: string;
   brand?: string;
   price: number;
+  boughtFor?: number | null;
   photos: string[];
 }) {
   if (!oneLine(title)) throw new Error("Product title is required");
@@ -137,6 +142,7 @@ function validateListingInput({
   if (!Number.isInteger(price) || price < 5_000) {
     throw new Error("Product price must be at least 5,000 IQD");
   }
+  checkBoughtFor(boughtFor);
   if (
     photos.length < 2 ||
     photos.length > 5 ||
@@ -148,6 +154,20 @@ function validateListingInput({
     throw new ConvexError("Please remove the photos and add them again.");
   }
 }
+
+// What the seller paid for it, as a form sends it: a number, null when the box is
+// empty, or nothing at all from a page that was opened before the box existed.
+const boughtForArg = v.optional(v.union(v.number(), v.null()));
+
+function checkBoughtFor(boughtFor: number | null | undefined) {
+  if (boughtFor != null && (!Number.isInteger(boughtFor) || boughtFor < 1 || boughtFor > MAX_BOUGHT_FOR)) {
+    throw new ConvexError("What you paid must be a whole number of IQD");
+  }
+}
+
+// What to store for it: not sent keeps what is there, and a store product has none.
+const nextBoughtFor = (sent: number | null | undefined, current: number | undefined, inStore: boolean) =>
+  inStore ? undefined : sent === undefined ? current : (sent ?? undefined);
 
 // Stops one account from filling the review queue. The form shows its own
 // translated message for each code.
@@ -799,6 +819,7 @@ export const add = mutation({
     brand: v.optional(v.string()),
     condition: conditionValidator,
     price: v.number(),
+    boughtFor: boughtForArg,
     photos: v.array(v.string()),
     storeId: v.optional(v.id("stores")),
     stock: v.optional(v.number()),
@@ -822,6 +843,7 @@ export const add = mutation({
       offerId: activeOffer?._id,
       // Store products are always new.
       condition: store ? "new" : args.condition,
+      boughtFor: nextBoughtFor(args.boughtFor, undefined, !!store),
       storeId,
       seq,
       city: store?.city || seller.city || "Erbil",
@@ -1147,10 +1169,11 @@ export const adminUpdateDetails = mutation({
     condition: conditionValidator,
     description: v.string(),
     price: v.optional(v.number()),
+    boughtFor: boughtForArg,
     reviewedEdit: v.optional(v.number()),
   },
   returns: v.null(),
-  handler: async (ctx, { id, title, category, brand, condition, description, price, reviewedEdit }) => {
+  handler: async (ctx, { id, title, category, brand, condition, description, price, boughtFor, reviewedEdit }) => {
     const { user } = await requireAdmin(ctx);
     const product = await ctx.db.get(id);
     if (!product) throw new ConvexError("Product not found");
@@ -1158,6 +1181,7 @@ export const adminUpdateDetails = mutation({
     checkReviewedVersion(product, reviewedEdit);
     if (!oneLine(title)) throw new ConvexError("Title is required");
     checkTextLengths({ title, description, brand });
+    checkBoughtFor(boughtFor);
 
     let pricePatch: Partial<Doc<"products">> = {};
     const sold = product.status === "sold" || product.status === "paid";
@@ -1191,12 +1215,17 @@ export const adminUpdateDetails = mutation({
       brand: brand?.trim() || undefined,
       condition: product.storeId ? ("new" as const) : condition,
       description: description.trim(),
+      boughtFor: nextBoughtFor(boughtFor, product.boughtFor, !!product.storeId),
     };
     await ctx.db.patch(id, { ...details, ...pricePatch });
     const changed: string[] = (["title", "category", "brand", "condition", "description"] as const)
       .filter((k) => (product[k] ?? "") !== (details[k] ?? ""));
     if (price !== undefined && price !== current) {
       changed.push(`${sold ? "sale price" : "price"} ${current.toLocaleString("en-US")} → ${iqd(price)}`);
+    }
+    if (details.boughtFor !== product.boughtFor) {
+      const shown = (n?: number) => (n ? iqd(n) : "none");
+      changed.push(`bought for ${shown(product.boughtFor)} → ${shown(details.boughtFor)}`);
     }
     if (changed.length) await logProductAction(ctx, user!, "details_changed", product, `Changed: ${changed.join(", ")}`);
     return null;
@@ -1233,6 +1262,7 @@ export const sellerUpdate = mutation({
     brand: v.optional(v.string()),
     condition: conditionValidator,
     price: v.number(),
+    boughtFor: boughtForArg,
     photos: v.array(v.string()),
     storeId: v.optional(v.id("stores")),
     stock: v.optional(v.number()),
@@ -1265,6 +1295,7 @@ export const sellerUpdate = mutation({
       brand: fields.brand,
       stock: fields.stock,
       condition: store ? "new" : fields.condition,
+      boughtFor: nextBoughtFor(fields.boughtFor, product.boughtFor, !!store),
       storeId,
       ...(store?.city ? { city: store.city } : {}),
       profit,

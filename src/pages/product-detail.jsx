@@ -13,6 +13,7 @@ import { formatDate } from "@/lib/formatDate";
 import { useCountVisit } from "@/lib/countVisit";
 import { getProductCache, setProductCache } from "@/lib/productCache";
 import {
+  BoughtFor,
   Chip,
   Gallery,
   PriceTag,
@@ -22,7 +23,7 @@ import {
   formatAmount,
 } from "@/components/ui";
 import { photoProps } from "@/lib/images";
-import { storyConditionLabel } from "@/lib/storyImage";
+import { storyConditionLabel, storySavingLabel } from "@/lib/storyImage";
 import { priceInfo } from "@/convex/discount";
 import StoreIcon from "@/components/ui/StoreIcon";
 
@@ -373,6 +374,7 @@ export default function ProductDetailPage() {
               city: cityLabel,
               store: product.isStore ? m.storyStoreLabel() : undefined,
               condition: storyConditionLabel(product, product.isStore),
+              saving: storySavingLabel(product),
               code: product.seq ? `#${product.seq}` : undefined,
               site: storySite,
               rtl: locale !== "en",
@@ -434,6 +436,7 @@ export default function ProductDetailPage() {
           {/* Price */}
           <div className="mb-3">
             <PriceTag amount={priceNow.price} original={priceNow.original} percent={priceNow.percent} size="xl" />
+            <BoughtFor product={product} className="mt-2" />
           </div>
 
           {/* Metadata: views · posted · product code */}

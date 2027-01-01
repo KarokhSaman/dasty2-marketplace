@@ -11,6 +11,7 @@
 
 import { brandLogo, brandLogoIsName } from "@/lib/brands";
 import { CATEGORY_CONFIG } from "@/lib/categories";
+import { savingOn } from "@/convex/discount";
 import * as m from "@/paraglide/messages";
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import vazirmatnArabic from "@fontsource-variable/vazirmatn/files/vazirmatn-arabic-wght-normal.woff2?url";
@@ -22,6 +23,13 @@ export function storyConditionLabel(product, isStore, locale) {
   if (isStore) return undefined;
   const label = { new: m.conditionNew, likenew: m.conditionLikeNew, used: m.conditionUsed }[product.condition];
   return label?.({}, locale ? { locale } : undefined);
+}
+
+// "40% less" for a product whose seller paid clearly more for it, in `locale` like
+// above. Without the two prices, so a story that hides the price keeps it hidden.
+export function storySavingLabel(product, locale) {
+  const saving = savingOn(product);
+  return saving ? m.percentLess({ percent: saving.percent }, locale ? { locale } : undefined) : undefined;
 }
 
 const W = 1080;
@@ -569,6 +577,33 @@ function drawChipsSized(ctx, opts) {
   ctx.restore();
 }
 
+// "↓ 40% less" in the photo's top corner on the reading side. The photo starts at
+// `edge` (its right side in Kurdish/Arabic) and `top`.
+const LESS_PATH = "M12 4v16M5 13l7 7 7-7";
+function drawSavingBadge(ctx, { saving, rtl, edge, top, family }) {
+  if (!saving) return;
+  const h = 84, icon = 40, pad = 32, gap = 12, inset = 28;
+  ctx.save();
+  ctx.font = `800 42px ${family}`;
+  const w = pad + icon + gap + ctx.measureText(saving).width + pad;
+  const x = rtl ? edge - inset - w : edge + inset, y = top + inset;
+  ctx.save();
+  ctx.shadowColor = "rgba(11, 12, 15, 0.28)";
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = 8;
+  roundedRect(ctx, x, y, w, h, h / 2);
+  ctx.fillStyle = "#117855"; // the site's green, as on the product page
+  ctx.fill();
+  ctx.restore();
+  drawIcon(ctx, LESS_PATH, rtl ? x + w - pad - icon : x + pad, y + (h - icon) / 2, icon, "#ffffff");
+  ctx.direction = rtl ? "rtl" : "ltr"; // for the order of the number and the word
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(saving, rtl ? x + pad : x + pad + icon + gap, y + h / 2 + 3);
+  ctx.restore();
+}
+
 // "SOLD · فرۆشرا" stamp, tilted, centred on (x, y): a red-outlined white
 // badge with the English word large and the Kurdish under it. It sits on the
 // photo's top-right corner.
@@ -688,7 +723,7 @@ function drawBrandPill(ctx, { brand, brandImg, family }) {
   }
 }
 
-function drawStory(ctx, { title, price, label, img, storyCrop, sold, city, store, condition, code, site, rtl, logo, brand, brandImg, drawings, art, family, theme = STORY_THEMES[0] }) {
+function drawStory(ctx, { title, price, label, img, storyCrop, sold, city, store, condition, saving, code, site, rtl, logo, brand, brandImg, drawings, art, family, theme = STORY_THEMES[0] }) {
   const edge = rtl ? W - 72 : 72;
 
   drawBackdrop(ctx, drawings, theme.tint);
@@ -749,7 +784,7 @@ function drawStory(ctx, { title, price, label, img, storyCrop, sold, city, store
   if (sold) {
     const sw = 440;
     drawSoldStamp(ctx, { x: px + pw - sw * 0.5, y: py + sw * 0.16, w: sw, family });
-  }
+  } else drawSavingBadge(ctx, { saving, rtl, edge: rtl ? px + pw - 10 : px + 10, top: py + 10, family });
 
   if (art) {
     // on a sold story the card and price tag fade back so the stamp leads
@@ -832,6 +867,8 @@ function drawStory(ctx, { title, price, label, img, storyCrop, sold, city, store
  * @param {string} [p.store]    localized "new from a shop" label, for store products
  * @param {string} [p.condition] localized condition (new / like new / used), shown
  *                              when there is no store label
+ * @param {string} [p.saving]   localized "40% less" than the seller paid, shown on the
+ *                              photo (not on a sold story)
  * @param {string} [p.code]     product code, e.g. "#26-0009"
  * @param {string} [p.site]     web address shown on the card, e.g. "mndallan.com"
  * @param {boolean} [p.rtl]     right-to-left layout for ckb/ar
@@ -841,7 +878,7 @@ function drawStory(ctx, { title, price, label, img, storyCrop, sold, city, store
  * @param {object} [p.storyCrop] admin-set framing of the photo ({ url, x, y, w, h }
  *                              as fractions); used only while `url` is this photo
  */
-export async function buildStoryImage({ title, price, noPrice, photo, storyCrop, sold, city, store, condition, code, site, rtl = false, brand, theme }) {
+export async function buildStoryImage({ title, price, noPrice, photo, storyCrop, sold, city, store, condition, saving, code, site, rtl = false, brand, theme }) {
   const look = pickTheme(theme, code);
   const crop = storyCrop && storyCrop.url === photo ? storyCrop : null;
   // Webfonts must be resolved before fillText or the card renders in a
@@ -869,7 +906,7 @@ export async function buildStoryImage({ title, price, noPrice, photo, storyCrop,
     canvas.height = H;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
-    drawStory(ctx, { title, price: noPrice ? undefined : price, label, img: withPhoto ? img : null, storyCrop: crop, sold, city, store, condition, code, site, rtl, logo, brand, brandImg, drawings: withPhoto ? drawings.filter(Boolean) : [], art, family, theme: look });
+    drawStory(ctx, { title, price: noPrice ? undefined : price, label, img: withPhoto ? img : null, storyCrop: crop, sold, city, store, condition, saving, code, site, rtl, logo, brand, brandImg, drawings: withPhoto ? drawings.filter(Boolean) : [], art, family, theme: look });
     return canvas;
   };
 
@@ -950,5 +987,5 @@ export async function shareStoryFiles(files) {
 // so each product in a reel looks exactly like its story.
 export {
   W as STORY_W, H as STORY_H, INK, INK_SOFT, BRAND, BRAND_LIGHT, BRAND_DARK, CARD_ART, STORY_FONT,
-  loadImage, loadStoryFonts, roundedRect, smartCrop, drawCardArt, drawBackdrop, drawHeader, drawBrandPill, pickTheme,
+  loadImage, loadStoryFonts, roundedRect, smartCrop, drawCardArt, drawBackdrop, drawHeader, drawBrandPill, drawSavingBadge, pickTheme,
 };

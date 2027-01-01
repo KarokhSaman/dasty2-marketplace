@@ -13,6 +13,9 @@ export const TEXT_LIMITS = {
   email: 254,
 } as const;
 
+// The most a seller can say they paid for an item, in IQD: 9 digits, as in the form.
+export const MAX_BOUGHT_FOR = 999_999_999;
+
 // Per seller: new listings in 24 hours, and listings waiting for review.
 export const MAX_POSTS_PER_DAY = 40;
 export const MAX_PENDING = 50;

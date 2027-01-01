@@ -14,7 +14,8 @@ import { useReviewedEdit } from "@/components/admin/useReviewedEdit";
 import { RejectBox } from "@/components/admin/ProductPanel";
 import { BrandPicker, CategoryPicker } from "@/components/admin/choices";
 import { brandFitsCategory } from "@/lib/brands";
-import { StoreTag, NoWhatsappTag, Code, Segmented, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, IconX, IconCheck, IconRotate, IconStar, IconTrash, IconCrop, IconScissors, IconWhatsApp, tip, IconPhone } from "@/components/admin/ui";
+import BoughtFor from "@/components/ui/BoughtFor";
+import { StoreTag, NoWhatsappTag, Code, Segmented, AmountInput, btn, fmtIQD, inputCls, labelCls, useToast, waLink, waNumber, fmtPhone, IconX, IconCheck, IconRotate, IconStar, IconTrash, IconCrop, IconScissors, IconWhatsApp, tip, IconPhone } from "@/components/admin/ui";
 import { combinedApprovalMessage } from "@/components/admin/approvalMessage";
 import { rejectionMessage, reasonKey } from "@/components/admin/rejectionMessage";
 import { StoryCropSheet } from "@/components/admin/ProductPanel";
@@ -76,7 +77,7 @@ export default function ReviewMode({ queue, onClose }) {
   const swipe = useRef(null);
   const [dx, setDx] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(null); // { title, category, brand, condition, description }
+  const [draft, setDraft] = useState(null); // { title, category, brand, condition, boughtFor, description }
 
   // Live copies, so photo edits show at once; the queue is the fallback.
   const byId = Object.fromEntries(queue.map((p) => [p._id, p]));
@@ -127,20 +128,20 @@ export default function ReviewMode({ queue, onClose }) {
 
   // Detail fixes made during review. Saved with "Save" or together with Approve.
   const startEdit = () => {
-    setDraft({ title: p.title, category: p.category, brand: p.brand ?? "", condition: p.storeId ? "new" : p.condition, description: p.description ?? "" });
+    setDraft({ title: p.title, category: p.category, brand: p.brand ?? "", condition: p.storeId ? "new" : p.condition, boughtFor: p.boughtFor ?? 0, description: p.description ?? "" });
     setEditing(true);
   };
   const dirty = !!draft && !!p && (
     draft.title.trim() !== p.title || draft.category !== p.category ||
     (draft.brand || "") !== (p.brand ?? "") || draft.condition !== (p.storeId ? "new" : p.condition) ||
-    draft.description.trim() !== (p.description ?? "").trim());
+    draft.boughtFor !== (p.boughtFor ?? 0) || draft.description.trim() !== (p.description ?? "").trim());
   const liveBrands = useQuery(api.products.listBrands, draft?.category ? { category: draft.category } : "skip");
   const brandCounts = useMemo(() => Object.fromEntries((liveBrands ?? []).map((b) => [b.brand, b.count])), [liveBrands]);
   async function saveDraft() {
     if (!draft.title.trim()) throw new Error("Title is required");
     await actions.saveDetails(p, {
       title: draft.title.trim(), category: draft.category, brand: draft.brand || undefined,
-      condition: draft.condition, description: draft.description.trim(), price: p.price,
+      condition: draft.condition, description: draft.description.trim(), price: p.price, boughtFor: draft.boughtFor || null,
     }, review.reviewedEdit);
   }
   useEffect(() => { setTurns(0); setConfirmDel(false); }, [photo]);
@@ -411,9 +412,13 @@ export default function ReviewMode({ queue, onClose }) {
                     <button type="button" onClick={startEdit} className={`${btn("outline", "sm")} shrink-0`}>Edit details</button>
                   </div>
                 )}
-                <div className="flex items-baseline gap-3 flex-wrap">
-                  <span className="text-[24px] font-bold text-adm-accent tabular-nums" dir="ltr">{fmtIQD(p.price)} IQD</span>
-                  <span className="text-[13px] text-adm-soft">{m.adminProfitLabel()} {fmtIQD(p.profit)}</span>
+                <div>
+                  <div className="flex items-baseline gap-3 flex-wrap">
+                    <span className="text-[24px] font-bold text-adm-accent tabular-nums" dir="ltr">{fmtIQD(p.price)} IQD</span>
+                    <span className="text-[13px] text-adm-soft">{m.adminProfitLabel()} {fmtIQD(p.profit)}</span>
+                  </div>
+                  {/* as buyers will see it */}
+                  <BoughtFor product={draft ? { ...p, boughtFor: draft.boughtFor } : p} className="mt-1" />
                 </div>
                 {editing && draft && (
                   <div className="rounded-2xl border border-adm-line bg-adm-surface p-3.5 space-y-3">
@@ -438,6 +443,12 @@ export default function ReviewMode({ queue, onClose }) {
                       <Segmented size="sm" value={draft.condition} onChange={(v) => !p.storeId && setDraft((d) => ({ ...d, condition: v }))}
                         options={Object.entries(CONDITION).map(([value, label]) => ({ value, label: label() }))} />
                     </div>
+                    {!p.storeId && (
+                      <div>
+                        <label htmlFor="rv-paid" className={labelCls}>Bought for (IQD)</label>
+                        <AmountInput id="rv-paid" value={draft.boughtFor} onChange={(n) => setDraft((d) => ({ ...d, boughtFor: n }))} />
+                      </div>
+                    )}
                     <div>
                       <label htmlFor="rv-desc" className={labelCls}>{m.fieldDescription()}</label>
                       <textarea id="rv-desc" rows={4} dir="auto" value={draft.description}

@@ -13,6 +13,7 @@ export { default as SegmentedControl } from "./SegmentedControl";
 export { default as SearchInput }    from "./SearchInput";
 export { default as Skeleton }     from "./Skeleton";
 export { default as PriceTag, formatAmount } from "./PriceTag";
+export { default as BoughtFor }    from "./BoughtFor";
 export { default as SectionHeader } from "./SectionHeader";
 export { default as WhatsAppButton } from "./WhatsAppButton";
 export { default as WhatsAppIcon }  from "./WhatsAppIcon";

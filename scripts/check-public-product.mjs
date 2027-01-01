@@ -26,6 +26,8 @@ const PUBLIC_FIELDS = new Set([
   'photos', 'mainPhotoIndex', 'storyCrop', 'status', 'city', 'featured',
   'featuredUntil', 'featuredAt', 'featuredPosition', 'pinned', 'pinnedUntil',
   'pinnedAt', 'views', 'approvedAt', 'dateAdded', 'dateSold', 'stock', 'salePrice',
+  // toPublic sends it only when savingOn (convex/discount.ts) says buyers may see it.
+  'boughtFor',
 ])
 
 // Fields we never want in a buyer's browser, checked explicitly as a backstop
@@ -102,11 +104,16 @@ const listOf = (name) => {
   if (!body) fail(`couldn't find ${name} in ${PRODUCTS} — this check needs fixing`)
   return [...(body ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1])
 }
-// On top of those, another seller's identity, receipt and private reasons.
+// On top of those, another seller's identity, receipt, private reasons and what
+// they paid.
 const OTHER_SELLER = [
   'sellerId', 'sellerName', 'sellerPhone', 'notes', 'offerId', 'feeReceiptUrl', 'feeReceiptAt',
-  'deleteRequestedAt', 'deleteRequestReason', 'deleteRequestFrom',
+  'deleteRequestedAt', 'deleteRequestReason', 'deleteRequestFrom', 'boughtFor',
 ]
+// The one public field that depends on its value: toPublic must ask savingOn.
+if (!/boughtFor: savingOn\(/.test(products.slice(fnEnd, fnEnd + 600))) {
+  fail('toPublic must send boughtFor only through savingOn: what a seller paid is private when the price is not clearly lower.')
+}
 for (const [name, banned] of [
   ['OWN_PRODUCT_FIELDS', ADMIN_ONLY],
   ['STORE_OWNER_FIELDS', [...ADMIN_ONLY, ...OTHER_SELLER]],

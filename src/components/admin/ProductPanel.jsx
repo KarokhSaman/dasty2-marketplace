@@ -12,7 +12,7 @@ import { rotatePhoto, cropPhoto } from "@/lib/rotateImage";
 import PhotoCropSheet from "@/components/admin/PhotoCropSheet";
 import { STORY_PHOTO_ASPECT, shareStoryImage, storyConditionLabel } from "@/lib/storyImage";
 import { getCityLabel } from "@/lib/cities";
-import { formatAmount } from "@/components/ui";
+import { BoughtFor, formatAmount } from "@/components/ui";
 import { useImageUpload } from "@/lib/useImageUpload";
 import { errorMessage } from "@/lib/errors";
 import { photoProps } from "@/lib/images";
@@ -729,11 +729,12 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
   const [condition, setCondition] = useState("used");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState(0);
+  const [paid, setPaid] = useState(0); // what the seller says they paid for it
   const id = product?._id;
   const fillDetails = () => {
     setTitle(product.title); setCategory(product.category); setBrand(product.brand ?? "");
     setCondition(product.storeId ? "new" : product.condition); setDescription(product.description ?? "");
-    setPrice(shownPrice(product));
+    setPrice(shownPrice(product)); setPaid(product.boughtFor ?? 0);
   };
   useEffect(() => {
     if (!product) return;
@@ -750,7 +751,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
   const dirty =
     title.trim() !== p.title || category !== p.category || (brand || "") !== (p.brand ?? "") ||
     condition !== (p.storeId ? "new" : p.condition) || description.trim() !== (p.description ?? "").trim() ||
-    (price && price !== shownPrice(p));
+    (price && price !== shownPrice(p)) || paid !== (p.boughtFor ?? 0);
 
   async function run(fn, done) {
     setBusy(true);
@@ -767,7 +768,7 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
 
   async function saveDetails() {
     if (!title.trim()) { toast("Title is required", "error"); return; }
-    await run(() => actions.saveDetails(p, { title: title.trim(), category, brand: brand || undefined, condition, description: description.trim(), price }, review.reviewedEdit), "Changes saved");
+    await run(() => actions.saveDetails(p, { title: title.trim(), category, brand: brand || undefined, condition, description: description.trim(), price, boughtFor: paid || null }, review.reviewedEdit), "Changes saved");
   }
 
   const discount = priceInfo(p);
@@ -986,6 +987,13 @@ export default function ProductPanel({ product, onClose, onOpenSeller, onLeave =
               : soldish ? "What the buyer paid. The service fee follows this price." : "Change it when the seller agreed a lower price. The service fee follows it."}
           </p>
         </div>
+        {!p.storeId && !soldish && (
+          <div>
+            <label htmlFor="d-paid" className={labelCls}>Bought for (IQD)</label>
+            <AmountInput id="d-paid" value={paid} onChange={setPaid} />
+            <BoughtFor product={{ price, boughtFor: paid }} className="mt-1.5" />
+          </div>
+        )}
         <div>
           <label htmlFor="d-desc" className={labelCls}>{m.fieldDescription()}</label>
           <textarea id="d-desc" maxLength={TEXT_LIMITS.description} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} className={`${inputCls} h-auto py-2.5 resize-none`} />
